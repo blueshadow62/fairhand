@@ -25,7 +25,7 @@ export async function rebuildResult(setDir: string, roster: Student[] | null, de
   if (!transcripts.length) throw new DataError('전사 파일이 하나도 없어 엑셀을 만들 수 없습니다');
   const { rows, unmatched } = buildRows(key, roster, transcripts);
   const out = path.join(setDir, resultFileName(key, now()));
-  const 전사정보 = [...new Set(transcripts.map(t => t.전사정보 ? `${t.전사정보.엔진}/${t.전사정보.모델}/${t.전사정보.규칙}` : '사람'))].join(', ');
+  const 전사정보 = [...new Set(transcripts.map(t => t.전사정보 ? `${t.전사정보.엔진}/${t.전사정보.모델}/${t.전사정보.규칙}${t.전사정보.채점 ? `+${t.전사정보.채점}` : ''}` : '사람'))].join(', ');
   try { await writeResultXlsx(key, rows, unmatched, out, { 채점일시: stamp(now()), 프로그램버전: deps.version, 전사정보, 명단있음: !!roster }); }
   catch (e) { throw friendlyFsError(e, '엑셀 파일'); }
   return { 엑셀: out };
@@ -41,6 +41,9 @@ export async function latestResult(setDir: string): Promise<string | null> {
 
 /** 전사는 반드시 저장한다. 엑셀이 열려 있어 못 쓰면 그 사실만 알린다(검토 화면의 저장). */
 export async function saveAndRebuild(setDir: string, t: Transcript, roster: Student[] | null, deps: ResultDeps): Promise<{ 엑셀?: string; 엑셀오류?: string }> {
+  // 화면만 믿지 않는다: 미채점이 남은 장이 '확인 완료'로 저장되면 0점이 확정된 것처럼 보인다
+  const unjudged = Object.entries(t.정량).filter(([, v]) => v.판정 === '미채점').map(([id]) => id);
+  if (t.확인완료 && unjudged.length) throw new DataError(`p${String(t.page).padStart(2, '0')}: 미채점 단위(${unjudged.join(', ')})가 남아 확인 완료로 저장하지 않았습니다. 판정을 고른 뒤 확인하세요`);
   try { await saveTranscript(setDir, t); } catch (e) { throw friendlyFsError(e, `전사 파일 p${String(t.page).padStart(2, '0')}.json`); }
   try { return await rebuildResult(setDir, roster, deps); }
   catch (e) { return { 엑셀오류: e instanceof Error ? e.message : String(e) }; }

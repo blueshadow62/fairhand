@@ -37,7 +37,7 @@ export function groupAnswers(transcripts: Transcript[], 단위: string): AnswerG
     if (g) g.push(t); else map.set(n, [t]);
   }
   return [...map].map(([정규, ts]) => {
-    const 판정: Record<Panjeong, number> = { O: 0, X: 0, 빈칸: 0 };
+    const 판정: Record<Panjeong, number> = { O: 0, X: 0, 빈칸: 0, 미채점: 0 };
     for (const t of ts) 판정[t.정량[단위]?.판정 ?? '빈칸']++;
     return { 정규, 대표: 정규 ? representative(ts.map(t => t.정량[단위]?.답 ?? '')) : '', 장: ts.map(t => t.page), 판정,
       갈림: Object.values(판정).filter(n => n > 0).length > 1, 확인: ts.filter(t => unitChecked(t, 단위)).length };
@@ -73,13 +73,13 @@ export function anonOrder(salt: string, 단위: string, pages: number[]): number
 export const anonLabels = (salt: string, 단위: string, pages: number[]): Map<number, number> =>
   new Map(anonOrder(salt, 단위, pages).map((p, i) => [p, i + 1]));
 
-export interface UnitSummary { id: string; 설명: string; 정량: boolean; 확인: number; 전체: number; 갈림: number }
+export interface UnitSummary { id: string; 설명: string; 정량: boolean; 확인: number; 전체: number; 갈림: number; 미채점: number }
 
-/** 정답표 순서(정량 → 정성)의 단위 목록. 확인은 그 단위를 확인한 장, 전체는 전사한 장, 갈림은 판정이 갈린 묶음 수(정량만) */
+/** 정답표 순서(정량 → 정성)의 단위 목록. 확인은 그 단위를 확인한 장, 전체는 전사한 장, 갈림은 판정이 갈린 묶음 수(정량만), 미채점은 판정이 아직 없는 장 */
 export function unitSummaries(key: AnswerKey, transcripts: Transcript[]): UnitSummary[] {
   const one = (u: { id: string; 설명: string }, 정량: boolean): UnitSummary => ({
     id: u.id, 설명: u.설명, 정량, 전체: transcripts.length, 확인: transcripts.filter(t => unitChecked(t, u.id)).length,
-    갈림: 정량 ? groupAnswers(transcripts, u.id).filter(g => g.갈림).length : 0 });
+    갈림: 정량 ? groupAnswers(transcripts, u.id).filter(g => g.갈림).length : 0, 미채점: 정량 ? transcripts.filter(t => t.정량[u.id]?.판정 === '미채점').length : 0 });
   return [...key.정량.map(u => one(u, true)), ...key.정성.map(u => one(u, false))];
 }
 

@@ -1,4 +1,5 @@
-import { CONCURRENCY_CHOICES, DEFAULT_EFFORT, EFFORTS, type EffortLevel, type ProgressEvent, type RunResult, type SetData } from '../../shared/ipc.js';
+import { CONCURRENCY_CHOICES, DEFAULT_EFFORT, EFFORTS, type EffortLevel, type JudgeResult, type ProgressEvent, type RunResult, type SetData } from '../../shared/ipc.js';
+import { unjudgedUnits } from '../../core/transcript.js';
 import type { Ctx } from '../app.js';
 import { api, imageUrl, thumbUrl } from '../lib/api.js';
 import { clear, el, put } from '../lib/el.js';
@@ -728,7 +729,7 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
     const notify = (title: string, body: string) => void api.notify(title, body).catch(() => undefined);
     try {
       const r = await api.startRun(폴더, opts);
-      showResult(r);
+      showResult(t('run.result'), t('run.summary', { ok: r.ok.length, failed: r.failed.length, skipped: r.skipped.length }), r);
       notify(t('run.notify.done', { name: 폴더 }), t('run.summary', { ok: r.ok.length, failed: r.failed.length, skipped: r.skipped.length }));
     } catch (e) { showError((e as Error).message); notify(t('run.notify.failed', { name: 폴더 }), (e as Error).message); }
     finally {
@@ -741,10 +742,46 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
     }
   }
 
-  function showResult(r: RunResult): void {
+  /** 전사·AI 채점이 끝난 뒤의 결과 칸: 요약 한 줄, 실패한 장, 엑셀 */
+  /** 미채점 단위가 남은 장 수와 단위 수 */
+  function unjudgedStats(): { pages: number; units: number } {
+    const per = data ? data.transcripts.map(tr => unjudgedUnits(data!.key, tr).length) : [];
+    return { pages: per.filter(n => n > 0).length, units: per.reduce((a, b) => a + b, 0) };
+  }
+
+  /** AI 채점(2단계): 미채점 단위가 남은 장만, 그림 없이 전사 글과 정답표를 보내 채점한다. 진행·중단·알림은 전사와 같은 통로를 쓴다 */
+  async function judgeRun(): Promise<void> {
+    if (!data || running || trying) return;
+    const 폴더 = data.폴더;
+    running = true; renderUpload(); renderRun(); renderThumbs(); renderPrivacy(); clear(resultBox);
+    const started = Date.now();
+    let done = 0, total = unjudgedStats().pages;
+    const tick = () => {
+      progressText.textContent = t('run.judgeProgress', { done, total, sec: Math.round((Date.now() - started) / 1000) });
+      progressBar.max = Math.max(total, 1); progressBar.value = done;
+    };
+    const timer = setInterval(tick, 1000);
+    const off = api.onProgress((e: ProgressEvent) => { done = e.done; total = e.total; tick(); });
+    tick();
+    const notify = (title: string, body: string) => void api.notify(title, body).catch(() => undefined);
+    let r: JudgeResult | null = null, error: string | null = null;
+    try { r = await api.judgeWithModel(폴더, { 미채점: true }); }
+    catch (e) { error = (e as Error).message; }
+    finally {
+      clearInterval(timer); off(); tick(); running = false;
+      if (store.state.current === 폴더) data = await api.readSet(폴더).catch(() => data);
+      renderCounts(); renderUpload(); renderRun(); renderThumbs(); renderPrivacy();
+      await store.refreshSets().catch(() => undefined);
+    }
+    if (error !== null) { showError(error); notify(t('run.notify.judgeFailed', { name: 폴더 }), error); return; }
+    const summary = t('run.judgeSummary', { ok: done - r!.failed.length, failed: r!.failed.length, left: unjudgedStats().pages });
+    showResult(t('run.judgeResult'), summary, r!);
+    notify(t('run.notify.judged', { name: 폴더 }), summary);
+  }
+
+  function showResult(title: string, summary: string, r: Pick<RunResult, 'failed' | '엑셀' | '엑셀오류'>): void {
     clear(resultBox);
-    const box = el('div', { class: 'card' }, el('h3', {}, t('run.result')),
-      el('div', {}, t('run.summary', { ok: r.ok.length, failed: r.failed.length, skipped: r.skipped.length })));
+    const box = el('div', { class: 'card' }, el('h3', {}, title), el('div', {}, summary));
     if (r.failed.length) box.append(el('table', {}, el('tr', {}, el('th', {}, t('run.col.page')), el('th', {}, t('run.col.error'))), ...r.failed.map(f => el('tr', {}, el('td', {}, tag(f.page)), el('td', {}, f.error)))));
     if (r.엑셀) box.append(el('div', { class: 'row' }, t('run.excel'), el('span', { class: 'path' }, r.엑셀), el('button', { onclick: () => api.revealPath(r.엑셀!).catch(e => showError(e.message)) }, t('common.reveal'))));
     if (r.엑셀오류) box.append(el('div', { class: 'band warn' }, t('common.excelFailed', { error: r.엑셀오류 })));
@@ -796,6 +833,25 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
     return el('div', {}, el('div', { class: 'row' }, t('run.effort'), sel), el('div', { class: 'muted' }, t('run.effortHelp')));
   }
 
+  /**
+   * 이 세트의 전사 방식(정답표에 바로 저장). 한 세트 안에서 섞이지 않게 세트마다 둔다. 이미 전사한 장은 다시 전사해야 바뀐다.
+   * renderRun 안에서만 부른다(data가 있다)
+   */
+  function modeRow(): HTMLElement {
+    const d = data!;
+    const sel = el('select', { disabled: running || trying, onchange: () => void (async () => {
+      try {
+        d.key = await api.setTranscribeMode(d.폴더, sel.value === '두단계' ? '두단계' : null);
+        renderRun();
+        if (d.transcripts.length) showInfo(t('run.modeChanged', { n: d.transcripts.length }));
+      } catch (e) { sel.value = d.key.전사방식 ?? '한번에'; showError((e as Error).message); }
+    })() },
+      el('option', { value: '한번에', selected: d.key.전사방식 !== '두단계' }, t('run.modeOneStep')),
+      el('option', { value: '두단계', selected: d.key.전사방식 === '두단계' }, t('run.modeTwoStep')));
+    return el('div', {}, el('div', { class: 'row' }, t('run.mode'), sel),
+      el('div', { class: 'muted' }, t(d.key.전사방식 === '두단계' ? 'run.modeTwoStepHelp' : 'run.modeOneStepHelp')));
+  }
+
   /** 설정 '동시에 전사할 장 수'(바로 저장). 돌고 있는 전사는 시작할 때의 값을 쓰므로 전사 중에는 바꾸지 않는다 */
   function concurrencyRow(): HTMLElement {
     const sel = el('select', { disabled: running || trying, onchange: () => void (async () => {
@@ -830,16 +886,20 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
     if (!data) return;
     const confirmed = data.key.확인?.완료 === true;
     tryInput.disabled = running || trying || !confirmed;
-    const pending = pendingPages(data.pages, data.transcripts).length;
+    const pending = pendingPages(data.pages, data.transcripts).length, un = unjudgedStats();
     const s = store.state.settings, estimate = running ? '' : estimateLine(withSetEffort(s.프로필.find(p => p.id === s.사용중), data.key.노력), s.전사기록, pending, s.동시장수);
     put(runBox,
-      el('div', { class: 'run-ai' }, aiLine(), effortRow(), el('div', {}, t('run.pending', { n: pending, done: data.pages.length - pending })),
+      el('div', { class: 'run-ai' }, aiLine(), modeRow(), effortRow(), el('div', {}, t('run.pending', { n: pending, done: data.pages.length - pending })),
+        el('div', { class: un.pages ? 'band warn' : 'muted' }, un.pages ? t('run.unjudged', un) : t('run.unjudgedNone')),
         estimate ? el('div', { class: 'muted' }, estimate) : null),
       el('div', { class: 'row' },
         el('button', { class: 'primary', disabled: running || trying || !confirmed || !data.pages.length, onclick: () => void run({ force: false }) }, t('run.start')),
+        // 전사가 끝나도 이어서 돌리지 않는다: 선생님이 전사를 훑어본 뒤 누를 수 있게 단추를 따로 둔다
+        el('button', { class: un.pages && !pending ? 'primary' : '', disabled: running || trying || !confirmed || !un.pages, onclick: () => void judgeRun() }, t('run.judge')),
         el('button', { class: 'danger', disabled: !running, onclick: () => api.cancelRun().catch(e => showError(e.message)) }, t('run.cancel')),
         progressBar, progressText),
       el('div', { class: 'muted' }, t('run.startHelp')),
+      el('div', { class: 'muted' }, t('run.twoStepHelp')),
       // 처음 쓰는 사람에게는 '전사 시작' 하나면 되어 답 위치 받기와 다시 전사할 장은 접어 둔다. 전사 칸을 다시 그려도 사용자가 연 상태는 그대로
       el('details', { class: 'advanced', open: redoOpen, ontoggle: (e: Event) => { redoOpen = (e.target as HTMLDetailsElement).open; } },
         el('summary', {}, t('run.advanced'), el('span', { class: 'muted' }, t('run.advancedHint'))),

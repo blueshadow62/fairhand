@@ -47,9 +47,10 @@ test('countProgress: 확인한 전사만 확인으로, 못 읽은 파일은 건�
     f('p09.json', true), // 그림이 없는 전사도 검토 목록에 나온다
     f('p01.json.tmp', true), // 저장하다 남은 임시 파일은 전사가 아니다
     f('메모.txt', true),
-  ]), { 전사수: 4, 확인수: 2, 미전사수: 1 }); // p07만 전사가 없다
-  assert.deepEqual(countProgress([], []), { 전사수: 0, 확인수: 0, 미전사수: 0 });
-  assert.deepEqual(countProgress([1, 2], []), { 전사수: 0, 확인수: 0, 미전사수: 2 });
+  ]), { 전사수: 4, 확인수: 2, 미전사수: 1, 미채점수: 0 }); // p07만 전사가 없다
+  assert.deepEqual(countProgress([], []), { 전사수: 0, 확인수: 0, 미전사수: 0, 미채점수: 0 });
+  assert.equal(countProgress([1, 2], [{ name: 'p01.json', 확인: false, 미채점: true }, { name: 'p02.json', 확인: true, 미채점: false }]).미채점수, 1);
+  assert.deepEqual(countProgress([1, 2], []), { 전사수: 0, 확인수: 0, 미전사수: 2, 미채점수: 0 });
   assert.equal(countProgress([100], [f('p100.json', false)]).미전사수, 0); // 100장째도 파일 이름 규칙(p100)이 같다
 });
 

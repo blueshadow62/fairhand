@@ -1,7 +1,7 @@
 import type { AnswerPdfOptions, AnswerPdfResult } from '../core/answer-pdf.js';
 import type { CriteriaOptions } from '../core/criteria.js';
 import type { CaseChange, CaseRevertRequest } from '../core/cases.js';
-import type { AnswerKey, Case, MaskRect, Student, Transcript, UploadRecord } from '../core/types.js';
+import type { AnswerKey, Case, MaskRect, Student, Transcript, TranscribeMode, UploadRecord } from '../core/types.js';
 import type { ChangedAnswerCase } from '../core/unit-map.js';
 import type { RunStat } from './estimate.js';
 import type { UnitResultsRequest } from '../core/unit-results.js';
@@ -53,8 +53,8 @@ export interface Settings { 학기폴더: string | null; 명단: string | null; 
 export interface SecretView { 저장됨: boolean; 끝4자?: string; 열림?: boolean }   // 열림 false = 봉인은 있으나 이 PC에서 못 풀어 다시 입력 필요
 export interface CliStatusView { installed: boolean; version?: string; tooOld?: boolean; loggedIn?: boolean; subscriptionType?: string; configDir?: string; command?: string; minVersion?: string }
 export interface TrashEntry { id: string; 원래이름: string; 삭제일시: string; 글?: string; 학년?: number; 반?: number[]; 쪽수?: number; 전사수?: number }
-/** 세트 목록 한 칸. 전사수: 전사 파일 수, 확인수: 그중 검토에서 확인 완료한 것, 미전사수: 그림은 있는데 전사 파일이 없는 장 */
-export interface SetInfo { 폴더: string; key: AnswerKey; 쪽수: number; 전사수: number; 확인수: number; 미전사수: number }
+/** 세트 목록 한 칸. 전사수: 전사 파일 수, 확인수: 그중 검토에서 확인 완료한 것, 미전사수: 그림은 있는데 전사 파일이 없는 장, 미채점수: 미채점 단위가 남은 장 */
+export interface SetInfo { 폴더: string; key: AnswerKey; 쪽수: number; 전사수: number; 확인수: number; 미전사수: number; 미채점수: number }
 export interface SetData { 폴더: string; key: AnswerKey; transcripts: Transcript[]; pages: number[]; 올린파일: UploadRecord[]; 명단있음: boolean; 명단: Student[] | null /* 대상 학년·반만 */ }
 /** 정답표 저장 결과. 정리: 단위 id가 다시 매겨져 사례·답 칸을 같은 뜻의 새 id로 옮긴 수와, 같은 뜻의 단위가 없어 지운 수 */
 /** 정리: 단위 번호가 바뀌어 옮기거나 지운 사례·답 칸 수. 정답바뀐사례: 정답·허용이 바뀐 단위에 그대로 둔 사례(선생님이 확인할 것) */
@@ -93,10 +93,10 @@ export const CHANNELS = {
   getSettings: 'settings:get', saveSettings: 'settings:save', pickFolder: 'dialog:folder', pickFile: 'dialog:file', askLeave: 'dialog:leave', openExternal: 'shell:external', revealPath: 'shell:reveal', version: 'app:version', notify: 'app:notify',
   secretView: 'secret:view', secretSet: 'secret:set', secretClear: 'secret:clear', secretTest: 'secret:test',
   cliStatus: 'cli:status', cliLogin: 'cli:login', cliInstall: 'cli:install',
-  listSets: 'set:list', createSet: 'set:create', deleteSet: 'set:delete', listTrash: 'trash:list', restoreSet: 'trash:restore', purgeSet: 'trash:purge', readSet: 'set:read', saveKey: 'set:save-key', importKey: 'set:import-key', exportKey: 'set:export-key', attachSource: 'set:attach-source', readSourceText: 'set:source-text', exportAnswerPdf: 'set:export-answer-pdf', exportCriteria: 'set:export-criteria',
+  listSets: 'set:list', createSet: 'set:create', deleteSet: 'set:delete', listTrash: 'trash:list', restoreSet: 'trash:restore', purgeSet: 'trash:purge', readSet: 'set:read', saveKey: 'set:save-key', importKey: 'set:import-key', exportKey: 'set:export-key', attachSource: 'set:attach-source', readSourceText: 'set:source-text', saveSourceText: 'set:save-source-text', exportAnswerPdf: 'set:export-answer-pdf', exportCriteria: 'set:export-criteria',
   draftKey: 'ai:draft-key', reviseKey: 'ai:revise-key', extractText: 'file:extract-text', tryPage: 'ai:try-page', startRun: 'run:start', cancelRun: 'run:cancel', progress: 'run:progress', addPages: 'pages:add', deletePage: 'pages:delete', deletePages: 'pages:delete-many', recordUpload: 'pages:record-upload',
   saveTranscript: 'review:save', buildResult: 'review:build-result', openResult: 'review:open-result', buildCumulative: 'review:build-cumulative', setUnitResults: 'review:unit-results',
-  setNameMask: 'set:name-mask', setIdentityMask: 'set:identity-mask', setAnswerRegion: 'set:answer-region', setAnswerRegions: 'set:answer-regions', findAnswerRegions: 'ai:find-regions', setEffort: 'set:effort', matchRoster: 'roster:match',
+  setNameMask: 'set:name-mask', setIdentityMask: 'set:identity-mask', setAnswerRegion: 'set:answer-region', setAnswerRegions: 'set:answer-regions', findAnswerRegions: 'ai:find-regions', setEffort: 'set:effort', setTranscribeMode: 'set:transcribe-mode', matchRoster: 'roster:match',
   applyCase: 'case:apply', revertCase: 'case:revert', removeCase: 'case:remove', rejudge: 'judge:rule', judgeWithModel: 'judge:model',
   updateStatus: 'update:status', checkUpdate: 'update:check', downloadUpdate: 'update:download', installUpdate: 'update:install',
   createSampleSet: 'sample:create', makeDefaultSemester: 'semester:make-default',
@@ -133,7 +133,8 @@ export interface GeulnunApi {
   importKey(): Promise<AnswerKey | null>;
   exportKey(폴더: string): Promise<string | null>;
   attachSource(폴더: string): Promise<string | null>;       // PDF를 세트/원본/에 복사, 파일 이름 반환
-  readSourceText(폴더: string): Promise<string>;            // 원본/*.txt 가 있으면 그 글(붙여넣은 지문 저장용)
+  readSourceText(폴더: string): Promise<string>;            // 원본/지문.txt 가 있으면 그 글
+  saveSourceText(폴더: string, text: string): Promise<void>; // 지문 입력란의 글을 원본/지문.txt에 저장(1단계 전사가 참고한다)
   /** 세트의 답안지 그림을 PDF로 받는다. outDir은 pickFolder로 이번 실행에 고른 폴더여야 한다. 고르면 채점 표시·점수를 그림 위에 그린다 */
   exportAnswerPdf(폴더: string, outDir: string, opts: AnswerPdfOptions): Promise<AnswerPdfResult>;
   /** 저장된 정답표로 '채점 기준 안내문'(PDF·HWPX)을 만든다. 저장 창에서 고른 경로를 돌려준다(그만두면 null) */
@@ -165,6 +166,8 @@ export interface GeulnunApi {
   setNameMask(폴더: string, rect: MaskRect | null): Promise<AnswerKey>;
   /** 이 세트를 전사·재판정할 때 쓸 노력 단계. null이면 지워 AI 프로필의 노력 단계를 따른다 */
   setEffort(폴더: string, effort: EffortLevel | null): Promise<AnswerKey>;
+  /** 이 세트의 전사 방식. null이면 지워 '한번에' */
+  setTranscribeMode(폴더: string, mode: TranscribeMode | null): Promise<AnswerKey>;
   /** 문항별 검토 그림 보기에서 칠할 신원 영역. null이면 기본 영역(쪽 위 15%) */
   setIdentityMask(폴더: string, rect: MaskRect | null): Promise<AnswerKey>;
   /** 문항별 검토에서 손글씨를 잘라 보일 단위의 답 칸. null이면 그 단위의 영역을 지운다 */
@@ -177,8 +180,8 @@ export interface GeulnunApi {
   matchRoster(폴더: string): Promise<RejudgeResult>;
   /** 결정적 재판정(모델 호출 없음) */
   rejudge(폴더: string): Promise<RejudgeResult>;
-  /** 글만 보내는 모델 재판정. 진행은 onProgress */
-  judgeWithModel(폴더: string, opts: { pages?: number[] }): Promise<JudgeResult>;
+  /** 글만 보내는 AI 채점(2단계). 미채점이면 미채점 단위가 남은 장의 그 단위만('AI 채점'), 아니면 고른 장의 모든 단위('모델로 다시 판정'). 진행은 onProgress */
+  judgeWithModel(폴더: string, opts: { pages?: number[]; 미채점?: boolean }): Promise<JudgeResult>;
   updateStatus(): Promise<UpdateStatus>;
   /** 사용자가 누른 확인이라 자동 확인이 꺼져 있어도 한다. 개발 실행·맥 시험판이면 아무것도 하지 않는다 */
   checkUpdate(): Promise<void>;

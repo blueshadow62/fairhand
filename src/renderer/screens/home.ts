@@ -164,7 +164,8 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
     return el('div', { class: 'home-set' },
       el('div', { class: 'home-set-main' },
         el('button', { class: 'home-set-title', title: t('home.openInKey'), onclick: () => openSet(s.폴더, 'key') }, s.key.글),
-        el('div', { class: 'muted' }, t('home.setTarget', { grade: s.key.대상.학년, classes: s.key.대상.반.join('·') })),
+        el('div', { class: 'muted' }, t('home.setTarget', { grade: s.key.대상.학년, classes: s.key.대상.반.join('·') }),
+          s.미채점수 ? el('span', { class: 'tag-unjudged', title: t('home.unjudgedTitle') }, t('home.unjudged', { n: s.미채점수 })) : null),
         el('div', { class: 'home-stages' }, ...all.map(x => el('span', { class: `stage${x.done ? ' done' : x === now ? ' now' : ''}` },
           x.done ? el('span', { class: 'mark', 'aria-hidden': 'true' }, '✓') : null, stageText(x))))),
       nextBtn);

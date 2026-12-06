@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -135,6 +135,30 @@ test('setEffort: 세트의 노력 단계를 정답표에 적고 null이면 지�
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
+test('setTranscribeMode: 없으면 한 번에(transcribe-v1), 두단계면 1단계(transcribe-v2)와 저장한 지문으로 전사한다. 문항 설정 저장으로는 지워지지 않고 틀린 값은 거절한다', async () => {
+  const { dir, set, bridge } = await setup();
+  try {
+    const keyPath = path.join(set, '정답표.json');
+    const key = JSON.parse(await (await import('node:fs/promises')).readFile(keyPath, 'utf-8'));
+    key.확인 = { 완료: true };
+    await writeFile(keyPath, JSON.stringify(key), 'utf-8');
+    await mkdir(path.join(set, '원본'), { recursive: true });
+    await writeFile(path.join(set, '원본', '지문.txt'), '가짜 지문', 'utf-8');
+    const seen: string[] = [];
+    const p: TranscribeProvider = { ...fakeProvider(), async transcribe(input) { seen.push(`${input.rules.버전}:${input.지문 ?? ''}`); return { output: out(input.page), model: 'fake' }; } };
+    (bridge as any).provider = async () => p;
+    await bridge.startRun(set, { pages: [1] }, () => undefined);
+    const on = await bridge.setTranscribeMode(set, '두단계');
+    assert.equal(on.전사방식, '두단계');
+    const { 전사방식: _dropped, ...rebuilt } = on; // 문항 설정 화면이 조립한 정답표에는 이 칸이 없다
+    assert.equal((await bridge.saveKey(set, rebuilt)).key.전사방식, '두단계');
+    await bridge.startRun(set, { pages: [1], force: true }, () => undefined);
+    assert.deepEqual(seen, ['transcribe-v1:가짜 지문', 'transcribe-v2:가짜 지문']); // 지문은 넘기되 v1 지시문은 쓰지 않는다(provider 테스트)
+    await assert.rejects(bridge.setTranscribeMode(set, '세단계'), (e: unknown) => e instanceof DataError && /전사방식/.test(e.message));
+    assert.equal((await bridge.setTranscribeMode(set, null)).전사방식, undefined);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
 test('startRun·tryPage·judgeWithModel: 세트의 노력 단계가 있으면 그 값으로, 없으면 프로필 값으로 요청하고 예상 기록도 그 노력으로 쌓는다', async () => {
   const { dir, set, bridge } = await setup();
   try {
@@ -147,17 +171,18 @@ test('startRun·tryPage·judgeWithModel: 세트의 노력 단계가 있으면 �
       async transcribe(input) { asked.push(input.effort); return { output: out(input.page), model: 'fake' }; },
       async complete(req: StructuredRequest) { asked.push(`재판정:${req.effort}`); return { output: out(1), model: 'fake' }; } };
     (bridge as any).provider = async () => p;
+    await bridge.setTranscribeMode(set, '두단계'); // 한 장 시험이 2단계까지 도는 방식
     await bridge.setEffort(set, 'high');
     await bridge.startRun(set, {}, () => undefined);
     await bridge.tryPage(set, JPEG);
     await bridge.judgeWithModel(set, [1], () => undefined);
-    assert.deepEqual(asked, ['high', 'high', 'high', 'high', '재판정:high']);
+    assert.deepEqual(asked, ['high', 'high', 'high', 'high', '재판정:high', '재판정:high']); // 한 장 시험은 전사에 이어 AI 채점까지 한다
     const rec = (await new SettingsStore(path.join(dir, 'settings.json')).load()).전사기록;
     assert.deepEqual([rec?.['cli||high']?.장, rec?.['cli||medium']], [4, undefined]); // 기본 프로필(Claude Code, 노력 기본값)이지만 세트 값으로 쌓는다
     await bridge.setEffort(set, null);
     asked.length = 0;
     await bridge.tryPage(set, JPEG);
-    assert.deepEqual(asked, ['medium']); // 세트 값이 없으면 프로필 값(기본 medium)
+    assert.deepEqual(asked, ['medium', '재판정:medium']); // 세트 값이 없으면 프로필 값(기본 medium). AI 채점도 같은 노력
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 

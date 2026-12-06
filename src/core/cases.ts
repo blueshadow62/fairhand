@@ -12,7 +12,7 @@ export interface CaseRevertRequest { 사례: (CaseInput & { 이전사례?: Case 
 
 export const MAX_REVERT_CASES = 500;
 export const MAX_REVERT_CHANGES = 20000;
-const VERDICTS: readonly unknown[] = ['O', 'X', '빈칸'];
+const VERDICTS: readonly unknown[] = ['O', 'X', '빈칸', '미채점']; // 되돌릴 '이전' 값: 사례는 미채점 단위도 바꾼다
 
 /** 판정이 O·X로 바뀐 정량 단위(답이 있을 때만)가 사례 후보다. 빈칸으로 바꾼 것은 사례로 남기지 않는다 */
 export function caseCandidates(key: AnswerKey, before: Transcript | undefined, after: Transcript): CaseInput[] {

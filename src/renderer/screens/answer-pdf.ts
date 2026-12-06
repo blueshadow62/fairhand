@@ -67,6 +67,7 @@ export function openAnswerPdfDialog(data: SetData, opts: { onRegionsSaved?(key: 
         el('div', { class: 'row sub' }, check('unconfirmed', o.미확인표시, t('pdf.export.unconfirmed'), v => { o.미확인표시 = v; }, busy)));
       if (s.답칸 < s.단위) marks.append(el('div', { class: 'muted region-note' }, el('span', {}, t('pdf.export.partialRegions', { n: s.단위 - s.답칸 })), batchButton()));
       if (s.미확인 && !o.미확인표시) marks.append(el('div', { class: 'muted' }, t('pdf.export.unconfirmedNote', { n: s.미확인 })));
+      if (s.미채점) marks.append(el('div', { class: 'band warn' }, t('pdf.export.unjudgedNote', { n: s.미채점 })));
     }
     const bundle = el('fieldset', {}, el('legend', {}, t('pdf.export.bundle')),
       ...(['one', 'class', 'student'] as AnswerPdfBundle[]).map(b => radio('pdf-bundle', b, o.묶음, t(`pdf.export.bundle.${b}`), v => { o.묶음 = v; }, busy)));

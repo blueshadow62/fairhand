@@ -198,6 +198,19 @@ export function decidePage(key: AnswerKey, 답들: Readonly<Record<string, strin
   return out;
 }
 
+/**
+ * 두 단계 채점의 프로그램 판정: decidePage에 논술형 글 전체를 더한다. 글 전체를 받은 장에서 그 문항의 글과 단위의 답이 모두 비었으면 빈칸(쓴 글 없음).
+ * 글은 있는데 답이 빈 논술형 단위는 decidePage처럼 null(AI 채점이 글에서 찾을 일). 규칙 재판정(rejudgeTranscript)은 이것을 쓰지 않아 옛 세트의 판정이 그대로다
+ */
+export function decideTwoStep(key: AnswerKey, t: Pick<Transcript, '정량' | '논술글'>): Record<string, Decision | null> {
+  const ds = decidePage(key, pageAnswers(t));
+  for (const u of key.정량) {
+    const v = t.정량[u.id], text = t.논술글?.[String(u.문항)];
+    if (u.유형 === '논술형' && v && !normalizeAnswer(v.답) && text !== undefined && !text.trim()) ds[u.id] = { 판정: '빈칸', 근거: '빈칸' };
+  }
+  return ds;
+}
+
 /** 한 장의 단위별 답 글(decidePage·decide에 넘긴다) */
 export const pageAnswers = (t: Pick<Transcript, '정량'>): Record<string, string> =>
   Object.fromEntries(Object.entries(t.정량).map(([id, v]) => [id, v.답]));

@@ -6,7 +6,7 @@ import { answerPdfOptionsArg } from '../core/answer-pdf.js';
 import { criteriaOptionsArg } from '../core/criteria.js';
 import { maskRectArg, parseKey } from '../core/key.js';
 import { criteriaFileName, keyExportName, setFolderName } from '../core/names.js';
-import { appendUpload, loadSet, loadUploads, listPages, removePage } from '../core/setio.js';
+import { appendUpload, loadSet, loadUploads, listPages, readSourceText, removePage, SOURCE_TEXT_FILE } from '../core/setio.js';
 import { parseTranscript } from '../core/transcript.js';
 import { DataError, type AnswerKey, type MaskRect, type UploadRecord } from '../core/types.js';
 import { EngineError, userFacingMessage } from '../engine/provider.js';
@@ -25,6 +25,8 @@ import { criteriaFile, writeCriteriaFile } from './criteria.js';
 import type { PrintDocs } from './protocols.js';
 import { notifyArgs } from './notify.js';
 
+/** 지문은 1단계 전사의 요청마다 지시문에 들어간다. 단편 한 편(수만 자)은 받되, 책 한 권을 붙여 장마다 보내는 일은 막는다 */
+const MAX_SOURCE_CHARS = 100_000;
 const LINKS: Record<ExternalLink, string> = { install: 'https://code.claude.com/docs/ko/setup', codexInstall: 'https://developers.openai.com/codex/cli', geminiKey: 'https://aistudio.google.com/apikey', openaiKey: 'https://platform.openai.com/api-keys', privacy: 'https://github.com/blueshadow62/fairhand/blob/main/PRIVACY.md', guide: 'https://github.com/blueshadow62/fairhand#readme', releases: 'https://github.com/blueshadow62/fairhand/releases/latest' };
 
 export interface IpcDeps { bridge: EngineBridge; settings: SettingsStore; secrets: SecretStore; version: string; window: () => BrowserWindow | null; updater: Updater; sampleDir: string; printDocs: PrintDocs }
@@ -105,7 +107,7 @@ export function registerIpc(d: IpcDeps): void {
     const dir = path.join(sem, 폴더);
     await mkdir(path.join(dir, 'pages'), { recursive: true }); await mkdir(path.join(dir, 'transcripts'), { recursive: true }); await mkdir(path.join(dir, '원본'), { recursive: true });
     await writeFile(path.join(dir, '정답표.json'), JSON.stringify(key, null, 1), 'utf-8');
-    return { 폴더, key, 쪽수: 0, 전사수: 0, 확인수: 0, 미전사수: 0 };
+    return { 폴더, key, 쪽수: 0, 전사수: 0, 확인수: 0, 미전사수: 0, 미채점수: 0 };
   });
   h(CHANNELS.readSet, async (폴더: string) => {
     const dir = await setDir(폴더); const { key, transcripts } = await loadSet(dir);
@@ -116,6 +118,7 @@ export function registerIpc(d: IpcDeps): void {
   h(CHANNELS.saveKey, async (폴더: string, raw: unknown): Promise<SaveKeyResult> => d.bridge.saveKey(await setDir(폴더), raw));
   h(CHANNELS.setNameMask, async (폴더: string, rect: unknown): Promise<AnswerKey> => d.bridge.setNameMask(await setDir(폴더), rect as MaskRect | null));
   h(CHANNELS.setEffort, async (폴더: string, effort: unknown): Promise<AnswerKey> => d.bridge.setEffort(await setDir(폴더), effort)); // 값은 bridge의 정답표 검사가 본다
+  h(CHANNELS.setTranscribeMode, async (폴더: string, mode: unknown): Promise<AnswerKey> => d.bridge.setTranscribeMode(await setDir(폴더), mode));
   h(CHANNELS.setIdentityMask, async (폴더: string, rect: unknown): Promise<AnswerKey> => d.bridge.setIdentityMask(await setDir(폴더), maskRectArg(rect)));
   h(CHANNELS.setAnswerRegion, async (폴더: string, 단위: unknown, rect: unknown): Promise<AnswerKey> => d.bridge.setAnswerRegion(await setDir(폴더), 단위, maskRectArg(rect)));
   h(CHANNELS.setAnswerRegions, async (폴더: string, 변경: unknown): Promise<AnswerKey> => d.bridge.setAnswerRegions(await setDir(폴더), 변경));
@@ -157,7 +160,14 @@ export function registerIpc(d: IpcDeps): void {
     remember(exportedPaths, r.filePath);
     return r.filePath;
   });
-  h(CHANNELS.readSourceText, async (폴더: string) => { const dir = await setDir(폴더); try { return await readFile(path.join(dir, '원본', '지문.txt'), 'utf-8'); } catch { return ''; } });
+  h(CHANNELS.readSourceText, async (폴더: string) => readSourceText(await setDir(폴더)));
+  h(CHANNELS.saveSourceText, async (폴더: string, text: unknown) => {
+    const dir = await setDir(폴더);
+    if (typeof text !== 'string') throw new DataError('지문이 글자가 아닙니다');
+    if (text.length > MAX_SOURCE_CHARS) throw new DataError(`지문이 너무 깁니다(${text.length.toLocaleString()}자). ${MAX_SOURCE_CHARS.toLocaleString()}자까지 저장합니다`);
+    await mkdir(path.join(dir, '원본'), { recursive: true });
+    await writeFile(path.join(dir, SOURCE_TEXT_FILE), text, 'utf-8');
+  });
 
   h(CHANNELS.draftKey, (input: { 글: string; 문제: string; 지문?: string; 문제그림?: ArrayBuffer[]; 지문그림?: ArrayBuffer[] }) => {
     const imgs = (a?: ArrayBuffer[]) => (a ?? []).map(b => Buffer.from(b).toString('base64'));
@@ -227,7 +237,7 @@ export function registerIpc(d: IpcDeps): void {
   h(CHANNELS.revertCase, async (폴더: string, req: unknown) => d.bridge.revertCase(await setDir(폴더), req));
   h(CHANNELS.removeCase, async (폴더: string, 단위: string, 답: string) => d.bridge.removeCase(await setDir(폴더), 단위, 답));
   h(CHANNELS.rejudge, async (폴더: string) => d.bridge.rejudge(await setDir(폴더)));
-  h(CHANNELS.judgeWithModel, async (폴더: string, opts: { pages?: unknown }) => d.bridge.judgeWithModel(await setDir(폴더), pageList(opts?.pages), e => d.window()?.webContents.send(CHANNELS.progress, e)));
+  h(CHANNELS.judgeWithModel, async (폴더: string, opts: { pages?: unknown; 미채점?: unknown }) => d.bridge.judgeWithModel(await setDir(폴더), pageList(opts?.pages), e => d.window()?.webContents.send(CHANNELS.progress, e), { 미채점: opts?.미채점 === true }));
   h(CHANNELS.createSampleSet, async () => ({ 폴더: await copySampleSet(d.sampleDir, await semester()) }));
   h(CHANNELS.makeDefaultSemester, async () => { const p = await makeDefaultSemester(app.getPath('documents')); await d.settings.save({ 학기폴더: p }); return p; });
   h(CHANNELS.updateStatus, async () => d.updater.status());

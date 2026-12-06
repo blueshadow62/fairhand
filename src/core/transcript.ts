@@ -1,6 +1,10 @@
 import { DataError, studentKey, pageTag, type AnswerKey, type Transcript } from './types.js';
 
-const PANJEONG = new Set(['O', 'X', '빈칸']);
+const PANJEONG = new Set(['O', 'X', '빈칸', '미채점']);
+
+/** 판정이 아직 미채점인 정량 단위 id(정답표 순서) */
+export const unjudgedUnits = (key: Pick<AnswerKey, '정량'>, t: Pick<Transcript, '정량'>): string[] =>
+  key.정량.filter(u => t.정량[u.id]?.판정 === '미채점').map(u => u.id);
 const HWAKSIN = new Set(['확실', '추정', '불명']);
 
 export function parseTranscript(text: string, where: string): Transcript {

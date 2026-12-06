@@ -93,6 +93,9 @@ export function planUnitResults(key: AnswerKey, transcripts: Transcript[], req: 
   if (missing) throw new DataError(`전사가 없는 장이 ${missing}장 있어 아무것도 바꾸지 않았습니다`);
 
   const units = [...key.정량, ...key.정성].map(u => u.id);
+  // 판정이 없는 답을 '확인'으로 두면 장이 확인 완료가 되어 0점이 확정된 것처럼 보인다. 아무것도 바꾸지 않고 알린다
+  const unjudged = qty ? req.항목.filter(i => i.판정 === undefined && i.확인 !== false && i.답 === undefined && byPage.get(i.page)!.정량[단위]?.판정 === '미채점').length : 0;
+  if (unjudged) throw new DataError(`미채점인 답이 ${unjudged}장 있어 확인하지 않았습니다. O·X·빈칸을 고르거나 채점 실행의 'AI 채점'을 먼저 하세요`);
   const 쓸전사: Transcript[] = [];
   let 바뀐장수 = 0, 확인장수 = 0, 해제장수 = 0, 글고침 = 0, 판정필요 = 0;
   for (const it of req.항목) {

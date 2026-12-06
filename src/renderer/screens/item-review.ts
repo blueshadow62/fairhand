@@ -21,6 +21,8 @@ import { openRegionEditor } from './region-editor.js';
 /** 실행마다 새로 정한다. 익명 줄 순서가 실행마다 달라 지난번 순서로 학생을 짐작하지 못한다 */
 const SALT = Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(36)).join('');
 const VERDICTS: Panjeong[] = ['O', 'X', '빈칸'];
+/** 묶음의 판정 수에는 미채점도 보인다(고를 수 있는 판정은 VERDICTS) */
+const COUNTED: Panjeong[] = [...VERDICTS, '미채점'];
 
 export interface ItemPane { root: HTMLElement; render(d: SetData | null): void }
 export interface ItemPaneDeps {
@@ -215,7 +217,8 @@ export function createItemPane(ctx: Ctx, deps: ItemPaneDeps): ItemPane {
       units.append(el('button', { class: `unit${on ? ' active' : ''}${done ? ' done' : ''}`, 'data-focus': `unit:${s.id}`, 'aria-current': on ? 'true' : null, onclick: () => pick(s.id) },
         el('span', { class: 'line' }, el('strong', {}, s.id), el('span', { class: 'desc', title: s.설명 }, s.설명)),
         el('span', { class: 'meta' }, t('item.unitChecked', { done: s.확인, total: s.전체 }), done ? ' ✓' : null,
-          s.갈림 ? el('span', { class: 'tag-warn', title: t('item.splitCountTitle') }, t('item.splitCount', { n: s.갈림 })) : null)));
+          s.갈림 ? el('span', { class: 'tag-warn', title: t('item.splitCountTitle') }, t('item.splitCount', { n: s.갈림 })) : null,
+          s.미채점 ? el('span', { class: 'tag-unjudged' }, t('item.unjudgedCount', { n: s.미채점 })) : null)));
     }
     restoreFocus();
   }
@@ -345,10 +348,10 @@ export function createItemPane(ctx: Ctx, deps: ItemPaneDeps): ItemPane {
 
   /** 답마다 '확인' 상자: 판정은 그대로 두고 그 답의 확인만 켜고 끈다(전에는 표시만 있어, 이미 켜진 판정 단추를 다시 눌러야 확인됐다) */
   const checkBox = (tr: Transcript, 단위: string, n: number): HTMLElement => {
-    const on = unitChecked(tr, 단위);
-    const cb = el('input', { type: 'checkbox', 'data-focus': `ck:${n}`, checked: on, disabled: busy, 'aria-label': t('item.checkRow', { n }),
+    const on = unitChecked(tr, 단위), unjudged = tr.정량[단위]?.판정 === '미채점'; // 미채점은 판정을 골라야 확인된다(메인도 거절한다)
+    const cb = el('input', { type: 'checkbox', 'data-focus': `ck:${n}`, checked: on, disabled: busy || unjudged, 'aria-label': t('item.checkRow', { n }),
       onchange: () => void send(단위, [cb.checked ? { page: tr.page } : { page: tr.page, 확인: false }]) });
-    return el('label', { class: `row-check${on ? ' on' : ''}`, title: t('item.checkHelp') }, cb, t('item.check'));
+    return el('label', { class: `row-check${on ? ' on' : ''}`, title: t(unjudged ? 'item.checkUnjudged' : 'item.checkHelp') }, cb, t('item.check'));
   };
 
   // ── 글 고치기: AI가 옮긴 글을 손글씨와 견주어 고친다. 판정은 메인이 정한다(글자로 정해지면 맞추고, 아니면 확인을 풀어 선생님이 고르게) ──
@@ -390,7 +393,7 @@ export function createItemPane(ctx: Ctx, deps: ItemPaneDeps): ItemPane {
           onclick: () => { if (isOpen) open.delete(k); else open.add(k); renderGroups(); } }, isOpen ? '▼' : '▶'),
         el('div', { class: 'answer' }, g.정규 ? answerText(u, g.대표) : el('span', { class: 'muted' }, t('item.emptyAnswer'))),
         el('div', { class: 'group-meta' }, el('span', {}, t('item.sheets', { n: g.장.length })),
-          el('span', {}, VERDICTS.filter(v => g.판정[v]).map(v => `${t(`verdict.${v}`)} ${g.판정[v]}`).join(' · ')),
+          el('span', {}, COUNTED.filter(v => g.판정[v]).map(v => `${t(`verdict.${v}`)} ${g.판정[v]}`).join(' · ')),
           g.갈림 ? el('span', { class: 'tag-warn', title: t('item.splitTitle') }, t('item.split')) : null, status),
         verdictButtons(same, 'item.groupVerdict', `gv:${g.정규}`, v => void send(u.id, g.장.map(page => ({ page, 판정: v }))))));
     if (!isOpen) return box;

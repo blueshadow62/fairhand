@@ -2,6 +2,7 @@ import { caseCandidates, needsCaseConfirm, previewCases, revertTranscript, type 
 import { essayQuestions, roundScore, unitPoints } from '../../core/key.js';
 import { essayTextMarks } from '../../core/rejudge.js';
 import type { Hwaksin, Panjeong, QtyUnit, Transcript } from '../../core/types.js';
+import { unjudgedUnits } from '../../core/transcript.js';
 import { setSheetDone } from '../../core/unit-results.js';
 import type { SetData } from '../../shared/ipc.js';
 import type { Ctx } from '../app.js';
@@ -233,12 +234,25 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
     for (const i of items) {
       const 학생 = i.학년 === null && i.반 === null && i.번호 === null ? t('review.unidentified') : sid(i);
       listItems.append(el('button', { class: `item${T?.page === i.page ? ' active' : ''}${i.중복 || i.식별확신 === '불명' ? ' bad' : ''}`, onclick: () => go(i.page) },
-        [tag(i.page), 학생, i.이름, i.식별확신 !== '확실' ? t(`hwaksin.${i.식별확신}`) : null, i.중복 ? t('review.duplicate') : null, i.비고수 ? t('review.notesCount', { n: i.비고수 }) : null, i.확인완료 ? '✓' : null].filter(Boolean).join(' · ')));
+        [tag(i.page), 학생, i.이름, i.식별확신 !== '확실' ? t(`hwaksin.${i.식별확신}`) : null, i.중복 ? t('review.duplicate') : null, i.비고수 ? t('review.notesCount', { n: i.비고수 }) : null,
+          unjudgedTag(i.page), i.확인완료 ? '✓' : null].filter(Boolean).join(' · ')));
     }
     for (const p of untranscribed()) listItems.append(el('div', { class: `item bad${T?.page === p ? ' active' : ''}`, onclick: () => go(p) }, t('review.noTranscript', { page: tag(p) })));
     // 반을 고르면 이 줄도 그 반만. 검색·비고·미확인 거르기는 답안지에 대한 것이라 미제출 학생에게는 쓰지 않는다
     const missing = missingStudents(data.key, data.transcripts, data.명단, filter.반);
     if (missing.length) listItems.append(el('div', { class: 'item muted' }, t('review.missing', { list: missing.map(s => `${sid(s)}${s.이름 ? ` ${s.이름}` : ''}`).join(', ') })));
+  }
+
+  /** 목록 줄의 '미채점 n'(없으면 null) */
+  function unjudgedTag(page: number): string | null {
+    const tr = data?.transcripts.find(x => x.page === page), n = tr ? unjudgedUnits(data!.key, tr).length : 0;
+    return n ? t('review.unjudgedTag', { n }) : null;
+  }
+  /** 미채점이 남은 장은 확인 완료로 두지 않는다(0점이 확정된 것처럼 보인다). 남았으면 알리고 false */
+  function canMarkDone(tr: Transcript): boolean {
+    const left = data ? unjudgedUnits(data.key, tr) : [];
+    if (left.length) showError(t('review.unjudgedDone', { list: left.join(', ') }));
+    return !left.length;
   }
 
   function blankTranscript(page: number): Transcript {
@@ -299,7 +313,7 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
     const tr = T;
     updateScore();
     unsavedTag.classList.toggle('hidden', !dirty);
-    const done = el('input', { type: 'checkbox', checked: tr.확인완료 === true, onchange: () => { setSheetDone(tr, done.checked); touch(); } });
+    const done = el('input', { type: 'checkbox', checked: tr.확인완료 === true, onchange: () => { if (done.checked && !canMarkDone(tr)) { done.checked = false; return; } setSheetDone(tr, done.checked); touch(); } });
     doneBox = done;
     // 저장하지 않은 변경 표시는 사례 기록 앞에 둔다. 뒤에 두면 고치기 시작할 때 줄이 하나 늘어 아래가 밀린다
     put(headerBox, el('div', { class: 'row' },
@@ -378,6 +392,7 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
     const blank = !data.transcripts.some(x => x.page === page);
     const needSave = dirty || (!blank && !T.확인완료);
     if (needSave) {
+      if (!T.확인완료 && !canMarkDone(T)) return;
       if (!T.확인완료) { T.확인완료 = true; if (doneBox) doneBox.checked = true; touch(); }
       if (!(await save()) || data?.폴더 !== 폴더) return;
     }
@@ -502,7 +517,7 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
       const ans = growArea(v.답, s => { v.답 = s; touch(); showEssay(); essayPaint.get(u.문항)?.(); }, { rows: 1, singleLine: true, label: t('review.col.student') });
       showEssay();
       const sel = el('select', { class: `v-${v.판정}`, onchange: () => { v.판정 = sel.value as Panjeong; sel.className = `v-${v.판정}`; touch(); } },
-        ...(['O', 'X', '빈칸'] as Panjeong[]).map(p => el('option', { value: p, selected: p === v.판정 }, t(`verdict.${p}`))));
+        ...([...(['O', 'X', '빈칸'] as Panjeong[]), ...(v.판정 === '미채점' ? ['미채점' as const] : [])]).map(p => el('option', { value: p, selected: p === v.판정 }, t(`verdict.${p}`)))); // 미채점은 고르는 값이 아니라 지금 상태로만 보인다
       return el('tr', { 'data-unit': u.id }, el('td', {}, u.id, pointsTag(u)), el('td', {}, u.설명, el('div', { class: 'muted' }, keyLine(u)), orderFreeEl(u)), el('td', {}, ans, essay), el('td', {}, sel));
     });
     const qualRows = key.정성.map(u => {

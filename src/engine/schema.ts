@@ -22,8 +22,8 @@ const essayListSchema = (questions: string[]): Record<string, unknown> => ({
   items: { type: 'object', properties: { question: { type: 'string', enum: questions }, text: { type: 'string' } }, required: ['question', 'text'], additionalProperties: false },
 });
 
-/** 위치: 정량 단위마다 답의 세로 위치(y)도 받는다(설정 '답 위치 받기') */
-export interface TranscriptOptions { 위치?: boolean }
+/** 위치: 정량 단위마다 답의 세로 위치(y)도 받는다(설정 '답 위치 받기'). 전사만: 판정(verdict)을 받지 않는다(두 단계의 1단계) */
+export interface TranscriptOptions { 위치?: boolean; 전사만?: boolean }
 
 /**
  * 정답표에서 만든 전사 JSON 스키마(영문 키). 논술형 세트에만 essays(글 전체)를 quant 앞에 둔다: 글을 먼저 옮긴 뒤 단위마다 그 글에서 찾게 하고,
@@ -40,7 +40,7 @@ export function transcriptSchema(key: AnswerKey, opts: TranscriptOptions = {}): 
       name: { type: ['string', 'null'] },
       id_confidence: { type: 'string', enum: ['확실', '추정', '불명'] },
       ...(essays.length ? { essays: essayListSchema(essays) } : {}),
-      quant: unitListSchema(key.정량.map(u => u.id), { answer: { type: 'string' }, verdict: { type: 'string', enum: ['O', 'X', '빈칸'] }, ...(opts.위치 ? { y: { type: ['number', 'null'] } } : {}) }),
+      quant: unitListSchema(key.정량.map(u => u.id), { answer: { type: 'string' }, ...(opts.전사만 ? {} : { verdict: { type: 'string', enum: ['O', 'X', '빈칸'] } }), ...(opts.위치 ? { y: { type: ['number', 'null'] } } : {}) }),
       qual: unitListSchema(key.정성.map(u => u.id), { responded: { type: 'boolean' }, answer: { type: 'string' } }),
       notes: { type: 'array', items: { type: 'string' } },
     },

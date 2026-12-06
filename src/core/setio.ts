@@ -6,6 +6,9 @@ import { DataError, pageTag, type AnswerKey, type Transcript, type UploadRecord 
 
 export const transcriptFileName = (page: number): string => `${pageTag(page)}.json`;
 export const pageImageName = (page: number): string => `${pageTag(page)}.jpg`;
+/** 세트에 저장한 지문(학생이 읽은 글). 정답표 화면의 지문 입력란이 쓰고, 1단계 전사가 흘려 쓴 글자를 읽는 데 참고한다 */
+export const SOURCE_TEXT_FILE = path.join('원본', '지문.txt');
+export const readSourceText = (dir: string): Promise<string> => readFile(path.join(dir, SOURCE_TEXT_FILE), 'utf-8').catch(() => '');
 
 /** 프로그램이 쓰는 꼴(p01, p100…)만 인식한다. p1.jpg처럼 손으로 넣은 파일은 목록에 보이는데 전사 때 못 찾는 일이 없게 */
 const pageNo = (name: string): number | null => {

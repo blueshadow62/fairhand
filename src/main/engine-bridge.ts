@@ -5,7 +5,8 @@ import { caseRequest, caseRevertRequest, planApplyCase, planCaseRevert } from '.
 import { isConfirmed, maskRectArg, parseKey } from '../core/key.js';
 import { addCase, rejudgeAll, removeCase, type Change } from '../core/rejudge.js';
 import { matchRoster, readRoster } from '../core/roster.js';
-import { loadSet, listPages, pageImageName, saveTranscript } from '../core/setio.js';
+import { loadSet, listPages, pageImageName, readSourceText, saveTranscript } from '../core/setio.js';
+import { unjudgedUnits } from '../core/transcript.js';
 import { DataError, pageTag, type AnswerKey, type MaskRect, type QtyUnit, type Student, type Transcript } from '../core/types.js';
 import { casesOnChangedAnswers, mapUnits, remapCases, remapRegions } from '../core/unit-map.js';
 import { planUnitResults, uncheckChanged, unitResultsRequest } from '../core/unit-results.js';
@@ -20,7 +21,7 @@ import { draftKey, reviseKeyDraft, type KeyDraftInput, type KeyReviseInput } fro
 import { imageToSend, regionImageToSend, type JpegMasker } from '../engine/privacy.js';
 import { findRegions, type FoundRegions } from '../engine/regions.js';
 import { EngineError, userFacingMessage, type Effort, type TranscribeProvider } from '../engine/provider.js';
-import { loadRules } from '../engine/rules.js';
+import { JUDGE_RULES, loadRules, ONE_STEP_RULES, TRANSCRIBE_RULES } from '../engine/rules.js';
 import { claudeStatus, locateClaude } from '../engine/status.js';
 import { transcribePage, transcribeSet } from '../engine/transcribe.js';
 import { DEFAULT_EFFORT, DEFAULT_MODEL, type CaseResult, type CaseRevertResult, type CliStatusView, type JudgeResult, type KeyDraftResult, type Profile, type ProgressEvent, type RejudgeResult, type RunResult, type SaveKeyResult, type UnitResultsResult } from '../shared/ipc.js';
@@ -52,6 +53,8 @@ export class EngineBridge {
 
   /** 이 세트를 전사·재판정할 때 쓸 노력 단계: 세트에 정한 값, 없으면 프로필 값 */
   private async effortFor(key: AnswerKey): Promise<Effort> { return key.노력 ?? await this.effort(); }
+  /** 이 세트의 전사 규칙: '두단계'면 1단계 전사(transcribe-v2), 아니면 한 번에 전사·판정(transcribe-v1) */
+  private rulesFor(key: AnswerKey) { return loadRules(key.전사방식 === '두단계' ? TRANSCRIBE_RULES : ONE_STEP_RULES); }
 
   /** 설정 '답 위치 받기': 전사할 때 정량 단위마다 답의 세로 위치도 받는다(전사와 시험 한 장이 같은 지시문을 쓰게) */
   private async positions(): Promise<boolean> { return (await this.deps.settings.load()).답위치; }
@@ -177,12 +180,15 @@ export class EngineBridge {
     const { key } = await this.confirmedSet(setDir);
     const image = (await imageToSend(jpeg, key, this.deps.maskJpeg)).toString('base64');
     return this.exclusive(async signal => {
-      const provider = await this.provider(), profile = await this.profile(), rules = await loadRules(), effort = await this.effortFor(key), 위치 = await this.positions();
+      const provider = await this.provider(), profile = await this.profile(), rules = await this.rulesFor(key), effort = await this.effortFor(key), 위치 = await this.positions();
       const meter = runMeter(); // 시험 한 장도 같은 일이라 예상 기록에 더한다(전사 시작 전에 예상을 보이려고 먼저 해 보는 경우가 많다)
       // 저장하지 않는 시험이라 장 번호는 쓰이지 않지만, 전사 검사가 1 이상을 요구한다(0으로 물으면 모델이 0을 돌려줘 늘 실패했다)
-      const { transcript, inputTokens, outputTokens } = await transcribePage(provider, { imageJpegBase64: image, key, rules, page: 1, effort, 위치 }, signal);
-      meter.add({ inputTokens, outputTokens });
+      const first = await transcribePage(provider, { imageJpegBase64: image, key, rules, page: 1, effort, 위치, 지문: await readSourceText(setDir) }, signal);
+      meter.add({ inputTokens: first.inputTokens, outputTokens: first.outputTokens }); // 예상 기록은 전사(1단계)만 잰다: '전사 시작'의 예상에 쓴다
       await this.recordRun({ ...profile, 노력: effort }, meter.stat); // 예상 기록은 실제로 쓴 노력 단계별로 나눠 쌓는다
+      // 완성된 결과를 보이려고 미채점이 남았으면 AI 채점(2단계)을 이어 돌린다
+      const transcript = unjudgedUnits(key, first.transcript).length
+        ? (await judgePage(provider, key, await loadRules(JUDGE_RULES), first.transcript, signal, effort, { 미채점만: true })).transcript : first.transcript;
       const roster = await this.rosterOrNull();
       return roster ? matchRoster(transcript, key, roster).transcript : transcript;
     });
@@ -223,10 +229,10 @@ export class EngineBridge {
 
   /** 정답표 저장. 채점 내용이 바뀌었으면 확인을 지운다(화면만 믿지 않는다). 채점규칙·사례만 바뀐 저장은 확인 유지 */
   async saveKey(setDir: string, raw: unknown): Promise<SaveKeyResult> {
-    // 문항 설정 화면은 정답표를 새로 조립해 저장한다. 그 저장으로 가림이 꺼져 이름이 나가면 안 되므로 setNameMask로만 바꾼다(세트의 노력 단계도 같은 까닭으로 setEffort로만).
+    // 문항 설정 화면은 정답표를 새로 조립해 저장한다. 그 저장으로 가림이 꺼져 이름이 나가면 안 되므로 setNameMask로만 바꾼다(세트의 노력 단계·전사 방식도 같은 까닭으로 setEffort·setTranscribeMode로만).
     // 문항별 검토의 신원 영역·답 칸도 그 화면이 모르는 칸이라 같은 까닭으로 setIdentityMask·setAnswerRegion으로만 바꾼다. 그래서 이 칸들은 받지 않는다.
     // 정답표에서 지운 단위를 가리키는 사례는 검사 전에 버린다(그대로 두면 단위를 지운 저장이 막힌다)
-    const { 이름가림: _name, 신원가림: _identity, 답영역: _regions, 노력: _effort, ...o } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, any>;
+    const { 이름가림: _name, 신원가림: _identity, 답영역: _regions, 노력: _effort, 전사방식: _mode, ...o } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, any>;
     const ids = new Set(Array.isArray(o.정량) ? o.정량.map((u: any) => u?.id) : []);
     if (Array.isArray(o.사례)) o.사례 = o.사례.filter((c: any) => ids.has(c?.단위));
     const key = parseKey(JSON.stringify(o), '정답표.json');
@@ -236,6 +242,7 @@ export class EngineBridge {
     if (old?.이름가림) key.이름가림 = old.이름가림;
     if (old?.신원가림) key.신원가림 = old.신원가림;
     if (old?.노력) key.노력 = old.노력;
+    if (old?.전사방식) key.전사방식 = old.전사방식;
     // 문항 설정은 단위 id를 행 순서로 다시 매긴다. 옛 id로 적힌 답 칸·사례는 같은 뜻의 새 id로 옮기고, 옮길 곳이 없으면 지운다.
     // 화면은 세트를 열 때 읽은 사례를 보낸다. 그사이 검토에서 쌓인 사례가 지워지지 않게 파일의 사례를 기준으로 합친다
     const map = mapUnits(old ?? { 정량: [], 정성: [] }, key);
@@ -301,12 +308,17 @@ export class EngineBridge {
   }
 
   /** 이 세트의 노력 단계. null이면 지워 프로필 값을 따른다. 돌고 있는 전사는 시작할 때의 값을 쓰므로 전사 중에는 바꾸지 않는다 */
-  async setEffort(setDir: string, effort: unknown): Promise<AnswerKey> {
+  async setEffort(setDir: string, effort: unknown): Promise<AnswerKey> { return this.setKeyOption(setDir, '노력', effort, '세트 노력 단계 설정'); }
+
+  /** 이 세트의 전사 방식. null이면 지워 '한번에'. 이미 전사한 장은 그대로다(다시 전사해야 바뀐다) */
+  async setTranscribeMode(setDir: string, mode: unknown): Promise<AnswerKey> { return this.setKeyOption(setDir, '전사방식', mode, '세트 전사 방식 설정'); }
+
+  /** 정답표의 실행 설정 한 칸을 바꾼다. 값 검사는 정답표 검사(keyProblems)가 한다. 돌고 있는 전사는 시작할 때의 값을 쓰므로 전사 중에는 바꾸지 않는다 */
+  private async setKeyOption(setDir: string, field: '노력' | '전사방식', value: unknown, label: string): Promise<AnswerKey> {
     if (this.current) throw new DataError('전사가 실행 중입니다. 끝나거나 중단된 뒤 바꾸세요');
     const { key } = await loadSet(setDir);
-    delete key.노력;
-    // 값 검사는 정답표 검사(keyProblems)가 한다
-    const next = parseKey(JSON.stringify(effort === null || effort === undefined ? key : { ...key, 노력: effort }), '세트 노력 단계 설정');
+    delete key[field];
+    const next = parseKey(JSON.stringify(value === null || value === undefined ? key : { ...key, [field]: value }), label);
     await saveKeyFile(setDir, next);
     return next;
   }
@@ -330,8 +342,8 @@ export class EngineBridge {
    * 다시 판정(규칙·모델)으로 바뀐 장을 저장한다. 선생님이 보지 않은 판정이 '확인됨'으로 남지 않게, 이미 확인한 단위가 바뀌었으면
    * 그 확인을 풀고 장 번호를 다시확인에 더한다. 사례 기록·문항별 묶음 판정은 선생님이 정한 판정이라 이 길을 쓰지 않는다
    */
-  private async saveRejudged(setDir: string, key: AnswerKey, t: Transcript, changes: Change[], 다시확인: number[]): Promise<void> {
-    const u = uncheckChanged(t, key, changes.map(c => c.단위));
+  private async saveRejudged(setDir: string, key: AnswerKey, t: Transcript, changed: string[], 다시확인: number[]): Promise<void> {
+    const u = uncheckChanged(t, key, changed);
     await saveTranscript(setDir, u.transcript);
     if (u.다시확인) 다시확인.push(t.page);
   }
@@ -340,7 +352,7 @@ export class EngineBridge {
   private async rejudgeWith(setDir: string, key: AnswerKey, transcripts: Transcript[]): Promise<RejudgeResult> {
     const r = rejudgeAll(key, transcripts);
     const 다시확인: number[] = [];
-    for (const c of r.changed) await this.saveRejudged(setDir, key, r.transcripts.find(t => t.page === c.page)!, c.changes, 다시확인);
+    for (const c of r.changed) await this.saveRejudged(setDir, key, r.transcripts.find(t => t.page === c.page)!, c.changes.map(x => x.단위), 다시확인);
     return { 바뀐장: r.changed.map(c => ({ page: c.page, 변경: changeText(c.changes) })), 다시확인, ...await this.rebuildSafe(setDir) };
   }
 
@@ -416,24 +428,28 @@ export class EngineBridge {
     return next;
   }
 
-  /** 글만 보내는 모델 재판정. 전사와 같은 실행 표시를 써서 동시에 돌지 않는다 */
-  async judgeWithModel(setDir: string, pages: number[] | undefined, onProgress: (e: ProgressEvent) => void): Promise<JudgeResult> {
+  /**
+   * 글만 보내는 AI 채점(2단계, judge-v1). 미채점이면 미채점 단위가 남은 장만, 그 단위만 채점한다('AI 채점'). 아니면 고른 장의 모든 단위('모델로 다시 판정').
+   * 전사와 같은 실행 표시를 써서 동시에 돌지 않는다
+   */
+  async judgeWithModel(setDir: string, pages: number[] | undefined, onProgress: (e: ProgressEvent) => void, opts: { 미채점?: boolean } = {}): Promise<JudgeResult> {
     if (this.current) throw new DataError('이미 실행 중입니다. 끝나거나 중단된 뒤 다시 하세요');
     const ac = this.current = new AbortController();
     try {
       const { key, transcripts } = await this.confirmedSet(setDir);
-      const todo = transcripts.filter(t => !pages || pages.includes(t.page));
-      if (!todo.length) throw new DataError('다시 판정할 전사가 없습니다');
+      const todo = transcripts.filter(t => (!pages || pages.includes(t.page)) && (!opts.미채점 || unjudgedUnits(key, t).length > 0));
+      if (!todo.length) throw new DataError(opts.미채점 ? '미채점 단위가 남은 장이 없습니다' : '다시 판정할 전사가 없습니다');
       const provider = await this.provider();
       const effort = await this.effortFor(key);
-      const rules = await loadRules();
+      const rules = await loadRules(JUDGE_RULES);
       const 바뀐장: RejudgeResult['바뀐장'] = [], failed: JudgeResult['failed'] = [], 다시확인: number[] = [];
       let done = 0;
       for (const t of todo) {
         if (ac.signal.aborted) break;
         try {
-          const r = await judgePage(provider, key, rules, t, ac.signal, effort);
-          if (r.changes.length) { await this.saveRejudged(setDir, key, r.transcript, r.changes, 다시확인); 바뀐장.push({ page: t.page, 변경: changeText(r.changes) }); }
+          const r = await judgePage(provider, key, rules, t, ac.signal, effort, { 미채점만: opts.미채점 === true });
+          if (r.transcript !== t) await this.saveRejudged(setDir, key, r.transcript, [...new Set([...r.changes.map(c => c.단위), ...r.답바뀜])], 다시확인);
+          if (r.changes.length || r.답바뀜.length) 바뀐장.push({ page: t.page, 변경: [...changeText(r.changes), ...r.답바뀜.filter(id => !r.changes.some(c => c.단위 === id)).map(id => `${id} 답 옮김`)] });
           onProgress({ page: t.page, done: ++done, total: todo.length, inputTokens: r.inputTokens, outputTokens: r.outputTokens });
         } catch (e) {
           if (e instanceof EngineError && e.kind === 'cancelled') break;
@@ -457,10 +473,10 @@ export class EngineBridge {
       const { key } = await this.confirmedSet(setDir);
       const pages = opts.pages ?? await listPages(setDir);
       if (!pages.length) throw new DataError('pages 폴더에 답안지 그림이 없습니다. 답안지 PDF를 먼저 올리세요');
-      const provider = await this.provider(), profile = await this.profile(), rules = await loadRules(), effort = await this.effortFor(key), roster = await this.rosterOrNull(), 위치 = await this.positions();
+      const provider = await this.provider(), profile = await this.profile(), rules = await this.rulesFor(key), effort = await this.effortFor(key), roster = await this.rosterOrNull(), 위치 = await this.positions();
       const 동시 = (await this.deps.settings.load()).동시장수;
       const meter = runMeter(); // 장마다 걸린 시간·토큰(다음 전사의 예상 시간·비용에 쓴다)
-      const r = await transcribeSet(provider, setDir, key, rules, pages, ac.signal, { force: opts.force, onProgress: e => { meter.add(e); onProgress(e); }, effort, maskJpeg: this.deps.maskJpeg, roster, 위치, 동시 });
+      const r = await transcribeSet(provider, setDir, key, rules, pages, ac.signal, { force: opts.force, onProgress: e => { meter.add(e); onProgress(e); }, effort, maskJpeg: this.deps.maskJpeg, roster, 위치, 동시, 지문: await readSourceText(setDir) });
       await this.recordRun({ ...profile, 노력: effort }, meter.stat);
       const result: RunResult = { ...r };
       try { result.엑셀 = (await rebuildResult(setDir, await this.roster(), { version: this.deps.version })).엑셀; }

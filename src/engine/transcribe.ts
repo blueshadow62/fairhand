@@ -38,6 +38,8 @@ export interface TranscribeOptions {
   maskJpeg?: JpegMasker;
   /** 있으면 저장 전에 명단과 맞춘다 */
   roster?: Student[] | null;
+  /** 1단계 지시문에 넣을 지문(없으면 넣지 않는다) */
+  지문?: string;
   /** 정량 단위마다 답의 세로 위치도 받는다(설정 '답 위치 받기') */
   위치?: boolean;
   /** 동시에 전사할 장 수(기본 1). 장마다 따로 요청하고 따로 저장하므로 서로 영향이 없다 */
@@ -60,7 +62,7 @@ export async function transcribeSet(provider: TranscribeProvider, setDir: string
     const started = Date.now();
     try {
       const image = (await imageToSend(await readFile(path.join(setDir, 'pages', pageImageName(page))), key, opts.maskJpeg)).toString('base64');
-      const r = await transcribePage(provider, { imageJpegBase64: image, key, rules, page, effort: opts.effort, 위치: opts.위치 }, signal);
+      const r = await transcribePage(provider, { imageJpegBase64: image, key, rules, page, effort: opts.effort, 위치: opts.위치, 지문: opts.지문 }, signal);
       const judged = rejudgeTranscript(key, r.transcript).transcript; // 사례·정답 정확 일치는 저장 전에 맞춘다
       await writeJsonAtomic(outDir, name, opts.roster ? matchRoster(judged, key, opts.roster).transcript : judged); // 잠긴 파일이면 사람 말 오류(검토 저장과 같은 길)
       ok.push(page); done++;

@@ -183,7 +183,9 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
 
   // AI 초안
   const problemArea = el('textarea', { rows: 8, placeholder: t('key.problemPlaceholder') });
-  const sourceArea = el('textarea', { rows: 6, placeholder: t('key.sourcePlaceholder') });
+  const sourceArea = el('textarea', { rows: 6, placeholder: t('key.sourcePlaceholder'), onchange: () => saveSource() });
+  /** 지문은 1단계 전사가 흘려 쓴 글자를 읽는 데 참고하므로 세트에 둔다. 정답표 저장과 따로 해서, 지문만 고쳐도 남는다 */
+  function saveSource(): void { if (폴더) void guard(() => api.saveSourceText(폴더!, sourceArea.value)); }
   const attachName = el('span', { class: 'muted' });
   const draftBtn = el('button', { onclick: () => void makeDraft() }, t('key.makeDraft'));
   // 올린 파일: 그림은 모아 두었다가 초안 요청에 붙이고, 글은 해당 칸에 넣는다. 형식은 제한하지 않는다(accept 없음)
@@ -197,6 +199,7 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
       const r = await filesToDraft(files, name => { uploadNotes.textContent = t('key.uploading', { name }); });
       uploaded[kind].push(...r.images);
       if (r.text) area.value = (area.value.trim() ? area.value.trimEnd() + '\n\n' : '') + r.text;
+      if (r.text && kind === '지문') saveSource(); // 글을 코드로 넣으면 change가 오지 않는다
       uploadNotes.textContent = r.notes.join(' · ');
     })());
     return el('label', { class: 'upload' }, kind === '문제' ? t('key.uploadProblem') : t('key.uploadSource'), input);
@@ -454,6 +457,7 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
     await guard(async () => {
       if (!폴더) {
         const info = await api.createSet(rowsToKey(meta, rows, undefined, 사례));
+        if (sourceArea.value.trim()) await api.saveSourceText(info.폴더, sourceArea.value); // openSet이 입력란을 비우고 파일에서 다시 읽는다
         await store.refreshSets();
         dirty = false; await openSet(info.폴더);
         showInfo(t('key.setCreated', { name: info.폴더 }));

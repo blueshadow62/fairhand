@@ -107,7 +107,7 @@ test('drawsMarks·pageShapes: 확인하지 않은 장은 고를 때만, 점수�
 
 test('answerPdfSummary: 장 수, 확인하지 않은 장(전사 없는 장 포함), 답 칸을 잡은 단위 수', () => {
   const k = key({ 답영역: { '1-1': { x: 0, y: 0, w: 1, h: 1 }, E2: { x: 0, y: 0, w: 1, h: 1 } } });
-  assert.deepEqual(answerPdfSummary(k, [tr(1, [3, 1, 1, null]), tr(2, [3, 1, 2, null], { 확인완료: false })], [1, 2, 3]), { 장수: 3, 미확인: 2, 답칸: 2, 단위: 5 });
+  assert.deepEqual(answerPdfSummary(k, [tr(1, [3, 1, 1, null]), tr(2, [3, 1, 2, null], { 확인완료: false })], [1, 2, 3]), { 장수: 3, 미확인: 2, 답칸: 2, 단위: 5, 미채점: 0 });
 });
 
 test('answerPdfOptionsArg: 모르는 값은 기본값', () => {

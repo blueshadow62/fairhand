@@ -8,7 +8,8 @@ export interface SetSummary { 폴더: string; key: AnswerKey; rows: Row[]; 채�
 export interface CumulativeSheets {
   학년: number;
   반별: { 반: number; header: string[]; rows: (string | number | null)[][] }[];
-  세트: { 폴더: string; 글: string; 채점일시: string; 규칙: string; 만점: number; 상태: '포함' | '미확인' }[];
+  /** 미채점장: 미채점 단위가 남아 그 단위를 0점으로 센 학생 행 수 */
+  세트: { 폴더: string; 글: string; 채점일시: string; 규칙: string; 만점: number; 상태: '포함' | '미확인'; 미채점장: number }[];
 }
 
 /** 학기 폴더의 세트들을 처음부터 다시 모은다. 덧붙이지 않는다. */
@@ -37,6 +38,7 @@ export function buildCumulative(sets: SetSummary[], roster: Student[] | null, �
   const 세트 = sets.filter(s => s.key.대상.학년 === 학년).map(s => ({
     폴더: s.폴더, 글: s.key.글, 채점일시: s.채점일시, 규칙: s.규칙, 만점: fullScore(s.key),
     상태: (isConfirmed(s.key) ? '포함' : '미확인') as '포함' | '미확인',
+    미채점장: s.rows.filter(r => Object.values(r.판정).includes('미채점')).length,
   }));
   return { 학년, 반별, 세트 };
 }
@@ -52,8 +54,8 @@ export async function writeCumulativeXlsx(c: CumulativeSheets, out: string): Pro
     ws.getColumn(4).width = 16;
   }
   const ws = wb.addWorksheet('세트');
-  ws.addRow(['폴더', '글', '채점 일시', '규칙', '만점', '상태']);
-  for (const s of c.세트) ws.addRow([s.폴더, s.글, s.채점일시, s.규칙, s.만점, s.상태]);
+  ws.addRow(['폴더', '글', '채점 일시', '규칙', '만점', '상태', '미채점 장(0점으로 셈)']);
+  for (const s of c.세트) ws.addRow([s.폴더, s.글, s.채점일시, s.규칙, s.만점, s.상태, s.미채점장 || null]);
   ws.getRow(1).font = { bold: true };
   ws.getColumn(1).width = 40; ws.getColumn(2).width = 24;
   try { await wb.xlsx.writeFile(out); }

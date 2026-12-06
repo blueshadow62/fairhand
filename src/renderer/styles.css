@@ -169,7 +169,8 @@ tr.note { background: var(--warn-soft); }
 .v-O { color: var(--ok); font-weight: 700; }
 .v-X { color: var(--bad); font-weight: 700; }
 .v-빈칸 { color: var(--text-3); }
-select.v-O { background: var(--ok-soft); } select.v-X { background: var(--bad-soft); } select.v-빈칸 { background: var(--surface-3); }
+.v-미채점 { color: var(--accent-text); font-style: italic; }
+select.v-O { background: var(--ok-soft); } select.v-X { background: var(--bad-soft); } select.v-빈칸 { background: var(--surface-3); } select.v-미채점 { background: var(--accent-soft); }
 /* 사례 표: 정답·허용과 같은 답을 X로 정한 사례(판정 옆) */
 .case-unused td { opacity: 0.55; } /* 순서 무관을 켜거나 꺼서 판정에 쓰지 않는 사례 */
 .case-unused-note { display: inline-block; margin-left: 6px; font-size: var(--fs-s); color: var(--text-2); white-space: nowrap; cursor: help; }
@@ -445,6 +446,7 @@ dialog.case-confirm .actions { justify-content: flex-end; margin: 4px 0 0; }
 .item-review .unit .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--fs-s); color: var(--text-2); }
 .item-review .unit.done .meta { color: var(--ok); }
 .item-review .tag-warn { display: inline-block; padding: 0 6px; border: 1px solid var(--warn-line); border-radius: var(--r-s); background: var(--warn-soft); color: var(--warn-text); font-size: var(--fs-s); font-weight: 600; white-space: nowrap; }
+.tag-unjudged { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--accent-line); border-radius: var(--r-s); background: var(--accent-soft); color: var(--accent-text); font-size: var(--fs-s); font-weight: 600; white-space: nowrap; }
 .item-review .ok-text { color: var(--ok); font-weight: 600; }
 .item-review .row-check { display: inline-flex; flex: none; align-items: center; gap: 4px; font-size: var(--fs-m); color: var(--text-2); cursor: pointer; user-select: none; }
 .item-review .row-check.on { color: var(--ok); font-weight: 600; }

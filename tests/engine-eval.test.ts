@@ -27,6 +27,12 @@ test('evaluate: 틀린 판정·번호·응답을 센다', () => {
   assert.deepEqual(s.합계차이, { '-1': 1, '0': 1, '1': 1 });
   assert.deepEqual(s.장별[0]!.판정불일치, ['1-1']); assert.equal(s.장별[1]!.식별, false); assert.deepEqual(s.장별[2]!.응답불일치, ['E1']);
   assert.match(formatSummary(s), /판정 일치 5\/6/);
+  // 전사 글자가 다른 단위와 판정이 다른 단위를 따로 센다(1-1은 글자도 판정도 다르다)
+  assert.equal(s.전사일치, 5); assert.deepEqual(s.장별[0]!.전사불일치, ['1-1']);
+  const sameText = ref.map(t => structuredClone(t)); sameText[1]!.정량['1-1']!.판정 = sameText[1]!.정량['1-1']!.판정 === 'O' ? 'X' : 'O';
+  const s2 = evaluate(key, ref, sameText);
+  assert.deepEqual([s2.전사일치, s2.판정일치], [6, 5]);
+  assert.match(formatSummary(s2), /전사 글자가 다른 단위 0 · 판정이 다른 단위 1/);
 });
 
 test('evaluate: got에 없는 장은 비교에서 뺀다', () => {

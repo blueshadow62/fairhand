@@ -2,7 +2,7 @@ import { fullScore } from './key.js';
 import { answerPdfFileName, answerPdfFolderName, uniqueName } from './names.js';
 import { fitImage, pageSizeFor, textWidth, type Box, type JpegInfo, type Shape } from './pdf.js';
 import { scoreOne } from './score.js';
-import { identified } from './transcript.js';
+import { identified, unjudgedUnits } from './transcript.js';
 import { pageTag, type AnswerKey, type MaskRect, type Transcript } from './types.js';
 
 /**
@@ -31,8 +31,8 @@ export function answerPdfOptionsArg(raw: unknown): AnswerPdfOptions {
   };
 }
 
-/** 내보내기 창에 보일 안내. 미확인: 확인 완료가 아닌 장(전사가 없는 장 포함), 답칸: 답영역을 잡은 단위 수, 단위: 전체 단위 수 */
-export interface AnswerPdfSummary { 장수: number; 미확인: number; 답칸: number; 단위: number }
+/** 내보내기 창에 보일 안내. 미확인: 확인 완료가 아닌 장(전사가 없는 장 포함), 답칸: 답영역을 잡은 단위 수, 단위: 전체 단위 수, 미채점: 미채점 단위가 남은 장 */
+export interface AnswerPdfSummary { 장수: number; 미확인: number; 답칸: number; 단위: number; 미채점: number }
 export function answerPdfSummary(key: AnswerKey, transcripts: Transcript[], pages: number[]): AnswerPdfSummary {
   const byPage = new Map(transcripts.map(t => [t.page, t]));
   const units = [...key.정량, ...key.정성];
@@ -41,6 +41,7 @@ export function answerPdfSummary(key: AnswerKey, transcripts: Transcript[], page
     미확인: pages.filter(p => byPage.get(p)?.확인완료 !== true).length,
     답칸: units.filter(u => key.답영역?.[u.id]).length,
     단위: units.length,
+    미채점: pages.filter(p => { const t = byPage.get(p); return !!t && unjudgedUnits(key, t).length > 0; }).length,
   };
 }
 
@@ -49,13 +50,13 @@ export const drawsMarks = (t: Transcript | null, o: Pick<AnswerPdfOptions, '표�
   o.표시 && t !== null && (t.확인완료 === true || o.미확인표시);
 
 export type MarkKind = 'circle' | 'slash';
-/** 그 장에서 단위마다 그릴 표시. 판정은 채점결과 엑셀과 같은 scoreOne의 값이다. 답영역이 없는 단위는 그리지 않는다 */
+/** 그 장에서 단위마다 그릴 표시. 판정은 채점결과 엑셀과 같은 scoreOne의 값이다. 답영역이 없는 단위와 미채점 단위(빗금이면 X로 읽힌다)는 그리지 않는다 */
 export function unitMarks(key: AnswerKey, t: Transcript): { 단위: string; 표시: MarkKind; 영역: MaskRect }[] {
   const sc = scoreOne(key, t);
   const out: { 단위: string; 표시: MarkKind; 영역: MaskRect }[] = [];
   for (const u of key.정량) {
     const r = key.답영역?.[u.id];
-    if (r) out.push({ 단위: u.id, 표시: sc.판정[u.id] === 'O' ? 'circle' : 'slash', 영역: r });
+    if (r && sc.판정[u.id] !== '미채점') out.push({ 단위: u.id, 표시: sc.판정[u.id] === 'O' ? 'circle' : 'slash', 영역: r });
   }
   for (const u of key.정성) {
     const r = key.답영역?.[u.id];
@@ -114,7 +115,8 @@ export function pageShapes(key: AnswerKey, t: Transcript | null, info: Pick<Jpeg
   if (!t || !drawsMarks(t, o)) return [];
   const size = pageSizeFor(info), img = fitImage(size, info);
   const shapes = unitMarks(key, t).map(m => markShape(m.표시, regionBox(img, m.영역)));
-  if (o.점수) shapes.push(scoreShape(size, scoreText(scoreOne(key, t).합계, fullScore(key))));
+  // 미채점이 남은 장의 합계는 확정 점수가 아니라 그리지 않는다
+  if (o.점수 && !unjudgedUnits(key, t).length) shapes.push(scoreShape(size, scoreText(scoreOne(key, t).합계, fullScore(key))));
   return shapes;
 }
 

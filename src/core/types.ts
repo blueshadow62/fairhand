@@ -1,4 +1,5 @@
-export type Panjeong = 'O' | 'X' | '빈칸';
+/** 미채점: 두 단계 전사(transcribe-v2)의 1단계 뒤 프로그램 채점이 정하지 못해 AI 채점(2단계)이나 선생님을 기다리는 단위. 점수에는 0점으로 든다 */
+export type Panjeong = 'O' | 'X' | '빈칸' | '미채점';
 export type Hwaksin = '확실' | '추정' | '불명';
 
 export type UnitType = '빈칸형' | '단답형' | '문장형' | '요소형' | '논술형';
@@ -48,13 +49,22 @@ export interface AnswerKey {
    * 문항 설정 저장은 이 칸을 모르므로 이름가림처럼 따로 바꾼다(setEffort)
    */
   노력?: KeyEffort;
+  /**
+   * 이 세트의 전사 방식. 없으면 '한번에'(그림과 정답표를 함께 보내 전사·판정을 한 번에). '두단계'는 1단계 전사(정답 없이, 지문 참고) 뒤 2단계 AI 채점.
+   * 문항 설정 저장은 이 칸을 모르므로 노력처럼 따로 바꾼다(setTranscribeMode)
+   */
+  전사방식?: TranscribeMode;
 }
+
+export const TRANSCRIBE_MODES = ['한번에', '두단계'] as const;
+export type TranscribeMode = typeof TRANSCRIBE_MODES[number];
 
 /** 노력 단계(낮음~최대). 정답표에 적을 수 있는 값이다. AI 프로필의 노력 단계(shared/ipc.ts EFFORTS)와 같은 값 */
 export const KEY_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type KeyEffort = typeof KEY_EFFORTS[number];
 
-export interface TranscribeInfo { 엔진: 'cli' | 'api' | 'codex' | 'gemini' | 'openai' | '사람'; 모델: string; effort: string; 규칙: string; 일시: string }
+/** 규칙: 전사 규칙 판(transcribe-v1은 한 번에 전사·판정, v2는 전사만). 채점: AI 채점(2단계)을 거쳤으면 그 규칙 판(judge-v1) */
+export interface TranscribeInfo { 엔진: 'cli' | 'api' | 'codex' | 'gemini' | 'openai' | '사람'; 모델: string; effort: string; 규칙: string; 일시: string; 채점?: string }
 
 export interface Transcript {
   page: number;

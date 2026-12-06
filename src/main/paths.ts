@@ -37,30 +37,37 @@ export function isConfirmedTranscript(text: string): boolean {
  * 못 읽은 파일은 확인으로 세지 않고 넘어간다(파일 하나 때문에 시작 화면 목록이 비지 않게).
  * 미전사수는 전사 파일이 없는 장이다. 채점 실행의 '전사 시작'도 같은 이름의 파일이 있는지로 할 장을 고른다
  */
-export function countProgress(pages: number[], files: { name: string; 확인: boolean | null }[]): Pick<SetInfo, '전사수' | '확인수' | '미전사수'> {
+/** 미채점 판정이 남은 전사의 글인지(세트 목록의 알림). 깨진 글은 세지 않는다 */
+export function hasUnjudged(text: string): boolean {
+  try { return Object.values((JSON.parse(text) as { 정량?: Record<string, { 판정?: unknown }> } | null)?.정량 ?? {}).some(v => v?.판정 === '미채점'); } catch { return false; }
+}
+
+/** 미채점수: 미채점 단위가 남은 전사 파일 수 */
+export function countProgress(pages: number[], files: { name: string; 확인: boolean | null; 미채점?: boolean }[]): Pick<SetInfo, '전사수' | '확인수' | '미전사수' | '미채점수'> {
   const own = files.filter(f => isTranscriptName(f.name));
   const names = new Set(own.map(f => f.name.toLowerCase()));
-  return { 전사수: own.length, 확인수: own.filter(f => f.확인 === true).length, 미전사수: pages.filter(p => !names.has(transcriptFileName(p))).length };
+  return { 전사수: own.length, 확인수: own.filter(f => f.확인 === true).length, 미전사수: pages.filter(p => !names.has(transcriptFileName(p))).length, 미채점수: own.filter(f => f.미채점 === true).length };
 }
 
 // 시작 화면이 보일 때마다 세트 목록을 다시 읽는다. 전사 파일을 여는 것이 stat보다 열 배 넘게 느려서(1,500장에 약 200ms)
 // 수정 시각과 크기가 그대로인 파일은 지난번에 읽은 확인 여부를 쓴다. 확인을 켜고 끄면 글 길이(true·false)가 달라져 크기도 바뀐다
-const confirmedCache = new Map<string, { mtimeMs: number; size: number; 확인: boolean }>();
-async function readConfirmed(file: string): Promise<boolean | null> {
+const confirmedCache = new Map<string, { mtimeMs: number; size: number; 확인: boolean; 미채점: boolean }>();
+async function readConfirmed(file: string): Promise<{ 확인: boolean; 미채점: boolean } | null> {
   try {
     const { mtimeMs, size } = await stat(file);
     const hit = confirmedCache.get(file);
-    if (hit?.mtimeMs === mtimeMs && hit.size === size) return hit.확인;
-    const 확인 = isConfirmedTranscript(await readFile(file, 'utf-8'));
+    if (hit?.mtimeMs === mtimeMs && hit.size === size) return hit;
+    const text = await readFile(file, 'utf-8');
+    const v = { 확인: isConfirmedTranscript(text), 미채점: hasUnjudged(text) };
     if (confirmedCache.size >= 20_000) confirmedCache.clear(); // 지운 세트의 항목이 끝없이 쌓이지 않게
-    confirmedCache.set(file, { mtimeMs, size, 확인 });
-    return 확인;
+    confirmedCache.set(file, { mtimeMs, size, ...v });
+    return v;
   } catch { return null; }
 }
 
-async function readTranscripts(dir: string): Promise<{ name: string; 확인: boolean | null }[]> {
+async function readTranscripts(dir: string): Promise<{ name: string; 확인: boolean | null; 미채점?: boolean }[]> {
   const names = (await readdir(dir).catch(() => [] as string[])).filter(isTranscriptName);
-  return Promise.all(names.map(async name => ({ name, 확인: await readConfirmed(path.join(dir, name)) })));
+  return Promise.all(names.map(async name => { const r = await readConfirmed(path.join(dir, name)); return { name, 확인: r?.확인 ?? null, 미채점: r?.미채점 ?? false }; }));
 }
 
 async function readSetInfo(semesterDir: string, 폴더: string): Promise<SetInfo | null> {

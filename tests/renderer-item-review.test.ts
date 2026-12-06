@@ -17,18 +17,18 @@ test('groupAnswers: normalizeAnswer 기준으로 묶고 대표 답·판정 분�
   const 가나 = g.get('가나')!;
   assert.equal(가나.대표, '가나.');
   assert.deepEqual(가나.장, [1, 2, 3]);
-  assert.deepEqual(가나.판정, { O: 2, X: 1, 빈칸: 0 });
+  assert.deepEqual(가나.판정, { O: 2, X: 1, 빈칸: 0, 미채점: 0 });
   assert.equal(가나.갈림, true);
   assert.equal(가나.확인, 2);
   assert.equal(g.get('')!.대표, '');
   assert.equal(g.get('다라')!.갈림, false);
   // 전사에 단위가 없으면 빈 답·빈칸으로 본다
   const missing = tr(6, '', '빈칸'); delete missing.정량['1-1'];
-  assert.deepEqual(groupAnswers([missing], '1-1'), [{ 정규: '', 대표: '', 장: [6], 판정: { O: 0, X: 0, 빈칸: 1 }, 갈림: false, 확인: 0 }]);
+  assert.deepEqual(groupAnswers([missing], '1-1'), [{ 정규: '', 대표: '', 장: [6], 판정: { O: 0, X: 0, 빈칸: 1, 미채점: 0 }, 갈림: false, 확인: 0 }]);
 });
 
 test('sortGroups: 갈린 묶음 → 미확인 → 장 수 많은 순 → 답 가나다순', () => {
-  const g = (대표: string, n: number, 갈림 = false, 확인 = 0): AnswerGroup => ({ 정규: 대표, 대표, 장: Array.from({ length: n }, (_, i) => i + 1), 판정: { O: n, X: 0, 빈칸: 0 }, 갈림, 확인 });
+  const g = (대표: string, n: number, 갈림 = false, 확인 = 0): AnswerGroup => ({ 정규: 대표, 대표, 장: Array.from({ length: n }, (_, i) => i + 1), 판정: { O: n, X: 0, 빈칸: 0, 미채점: 0 }, 갈림, 확인 });
   const order = sortGroups([g('하', 5, false, 5), g('나', 1), g('다', 3), g('가', 1), g('라', 2, true, 2)]).map(x => x.대표);
   assert.deepEqual(order, ['라', '다', '가', '나', '하']);
 });
