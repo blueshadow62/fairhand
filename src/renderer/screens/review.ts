@@ -79,6 +79,7 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
   let dirty = false;
   let zoom = 1;
   let essayOpen = true; // 논술형 글 전체 칸을 접었는지(장을 넘겨도 같은 상태로)
+  let feedbackBusy = false; // AI 피드백을 만드는 동안 다른 단추를 막는다(메인도 동시 실행을 거절한다)
   const CASE_PREF = 'geulnun.review.recordCases';
   let recordCases = (() => { try { return localStorage.getItem(CASE_PREF) !== '0'; } catch { return true; } })();
   const remember = (on: boolean) => { try { localStorage.setItem(CASE_PREF, on ? '1' : '0'); } catch { /* 저장 못 해도 기본값(켬)으로 */ } };
@@ -541,7 +542,30 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
       essayPaint.set(q, paint); paint();
       const box = el('details', { class: 'essay-full', open: essayOpen, ontoggle: () => { essayOpen = box.open; } },
         el('summary', {}, t('review.essay.fullTitle', { n: q })), el('div', { class: 'muted essay-legend' }, t('review.essay.fullHelp')), body);
-      return el('tr', { class: 'essay-row' }, el('td', { colspan: '4' }, box));
+      return el('tr', { class: 'essay-row' }, el('td', { colspan: '4' }, box, feedbackBox(q, text)));
+    }
+    /**
+     * 학생에게 줄 AI 피드백. 만든 글은 이 장의 고친 내용으로 두고, 선생님이 읽고 고친 뒤 장을 저장할 때 함께 저장된다.
+     * 다시 만들면 고친 글이 사라지므로 묻는다
+     */
+    function feedbackBox(q: number, text: string): HTMLElement {
+      const f = tr.피드백?.[String(q)];
+      const make = async () => {
+        if (f && !confirm(t('review.feedback.redoConfirm'))) return;
+        feedbackBusy = true; renderEditor();
+        try {
+          const made = await api.feedbackPage(data!.폴더, tr, q);
+          if (T === tr) { tr.피드백 = { ...tr.피드백, [String(q)]: made }; touch(); } // 기다리는 사이 다른 장으로 넘겼으면 버린다
+        } catch (e) { showError((e as Error).message); }
+        finally { feedbackBusy = false; if (T === tr) renderEditor(); }
+      };
+      const button = el('button', { class: 'small', disabled: feedbackBusy || !text.trim(), title: t('review.feedback.privacy'), onclick: () => void make() },
+        t(feedbackBusy ? 'review.feedback.making' : f ? 'review.feedback.redo' : 'review.feedback.make'));
+      if (!f) return el('div', { class: 'essay-feedback row' }, button, el('span', { class: 'muted' }, t('review.feedback.help')));
+      const ok = el('input', { type: 'checkbox', checked: f.확인 === true, onchange: () => { f.확인 = ok.checked || undefined; touch(); } });
+      return el('div', { class: 'essay-feedback' },
+        el('div', { class: 'row' }, el('strong', {}, t('review.feedback.title', { n: q })), el('label', {}, ok, t('review.feedback.checked')), button),
+        growArea(f.글, v => { f.글 = v; touch(); }, { rows: 6, label: t('review.feedback.title', { n: q }) }));
     }
     // 글 전체 줄은 그 문항의 마지막 단위 바로 아래에 둔다(단위 행과 함께 보게). 문항 번호가 없는 논술형 단위는 글 전체를 받지 않는다
     const essayQs = new Set(essayQuestions(key));

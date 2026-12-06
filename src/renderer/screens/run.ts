@@ -1,4 +1,5 @@
-import { CONCURRENCY_CHOICES, DEFAULT_EFFORT, EFFORTS, type EffortLevel, type JudgeResult, type ProgressEvent, type RunResult, type SetData } from '../../shared/ipc.js';
+import { CONCURRENCY_CHOICES, DEFAULT_EFFORT, EFFORTS, type EffortLevel, type FeedbackResult, type JudgeResult, type ProgressEvent, type RunResult, type SetData } from '../../shared/ipc.js';
+import { essayQuestions } from '../../core/key.js';
 import { unjudgedUnits } from '../../core/transcript.js';
 import type { Ctx } from '../app.js';
 import { api, imageUrl, thumbUrl } from '../lib/api.js';
@@ -749,23 +750,33 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
     return { pages: per.filter(n => n > 0).length, units: per.reduce((a, b) => a + b, 0) };
   }
 
-  /** AI 채점(2단계): 미채점 단위가 남은 장만, 그림 없이 전사 글과 정답표를 보내 채점한다. 진행·중단·알림은 전사와 같은 통로를 쓴다 */
-  async function judgeRun(): Promise<void> {
+  /** 피드백이 아직 없는 논술형 글 수(장·문항마다 하나). 글 전체가 비었으면 세지 않는다 */
+  function feedbackTodo(): number {
+    if (!data) return 0;
+    const qs = essayQuestions(data.key).map(String);
+    return data.transcripts.reduce((n, tr) => n + qs.filter(q => tr.논술글?.[q]?.trim() && !tr.피드백?.[q]).length, 0);
+  }
+
+  /**
+   * 전사 뒤에 AI를 부르는 일(AI 채점·AI 피드백). 진행·중단·알림은 전사와 같은 통로를 쓴다.
+   * AI 채점(2단계)은 미채점 단위가 남은 장만, 그림 없이 전사 글과 정답표를 보내 채점한다. AI 피드백은 피드백이 없는 글만 만든다
+   */
+  async function aiRun(kind: 'judge' | 'feedback'): Promise<void> {
     if (!data || running || trying) return;
     const 폴더 = data.폴더;
     running = true; renderUpload(); renderRun(); renderThumbs(); renderPrivacy(); clear(resultBox);
     const started = Date.now();
-    let done = 0, total = unjudgedStats().pages;
+    let done = 0, total = kind === 'judge' ? unjudgedStats().pages : feedbackTodo();
     const tick = () => {
-      progressText.textContent = t('run.judgeProgress', { done, total, sec: Math.round((Date.now() - started) / 1000) });
+      progressText.textContent = t(kind === 'judge' ? 'run.judgeProgress' : 'run.feedbackProgress', { done, total, sec: Math.round((Date.now() - started) / 1000) });
       progressBar.max = Math.max(total, 1); progressBar.value = done;
     };
     const timer = setInterval(tick, 1000);
     const off = api.onProgress((e: ProgressEvent) => { done = e.done; total = e.total; tick(); });
     tick();
     const notify = (title: string, body: string) => void api.notify(title, body).catch(() => undefined);
-    let r: JudgeResult | null = null, error: string | null = null;
-    try { r = await api.judgeWithModel(폴더, { 미채점: true }); }
+    let r: JudgeResult | FeedbackResult | null = null, error: string | null = null;
+    try { r = kind === 'judge' ? await api.judgeWithModel(폴더, { 미채점: true }) : await api.feedbackAll(폴더); }
     catch (e) { error = (e as Error).message; }
     finally {
       clearInterval(timer); off(); tick(); running = false;
@@ -773,10 +784,12 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
       renderCounts(); renderUpload(); renderRun(); renderThumbs(); renderPrivacy();
       await store.refreshSets().catch(() => undefined);
     }
-    if (error !== null) { showError(error); notify(t('run.notify.judgeFailed', { name: 폴더 }), error); return; }
-    const summary = t('run.judgeSummary', { ok: done - r!.failed.length, failed: r!.failed.length, left: unjudgedStats().pages });
-    showResult(t('run.judgeResult'), summary, r!);
-    notify(t('run.notify.judged', { name: 폴더 }), summary);
+    if (error !== null) { showError(error); notify(t(kind === 'judge' ? 'run.notify.judgeFailed' : 'run.notify.feedbackFailed', { name: 폴더 }), error); return; }
+    const summary = kind === 'judge'
+      ? t('run.judgeSummary', { ok: done - r!.failed.length, failed: r!.failed.length, left: unjudgedStats().pages })
+      : t('run.feedbackSummary', { ok: (r as FeedbackResult).만든, failed: r!.failed.length, left: feedbackTodo() });
+    showResult(t(kind === 'judge' ? 'run.judgeResult' : 'run.feedbackResult'), summary, r!);
+    notify(t(kind === 'judge' ? 'run.notify.judged' : 'run.notify.feedbackDone', { name: 폴더 }), summary);
   }
 
   function showResult(title: string, summary: string, r: Pick<RunResult, 'failed' | '엑셀' | '엑셀오류'>): void {
@@ -895,7 +908,8 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
       el('div', { class: 'row' },
         el('button', { class: 'primary', disabled: running || trying || !confirmed || !data.pages.length, onclick: () => void run({ force: false }) }, t('run.start')),
         // 전사가 끝나도 이어서 돌리지 않는다: 선생님이 전사를 훑어본 뒤 누를 수 있게 단추를 따로 둔다
-        el('button', { class: un.pages && !pending ? 'primary' : '', disabled: running || trying || !confirmed || !un.pages, onclick: () => void judgeRun() }, t('run.judge')),
+        el('button', { class: un.pages && !pending ? 'primary' : '', disabled: running || trying || !confirmed || !un.pages, onclick: () => void aiRun('judge') }, t('run.judge')),
+        essayQuestions(data.key).length ? el('button', { disabled: running || trying || !confirmed || !feedbackTodo(), title: t('run.feedbackTitle'), onclick: () => void aiRun('feedback') }, t('run.feedback')) : null,
         el('button', { class: 'danger', disabled: !running, onclick: () => api.cancelRun().catch(e => showError(e.message)) }, t('run.cancel')),
         progressBar, progressText),
       el('div', { class: 'muted' }, t('run.startHelp')),

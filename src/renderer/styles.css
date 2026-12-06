@@ -521,6 +521,8 @@ details.essay-full > summary:hover, details.essay-full[open] > summary { color: 
 .essay-text { margin-top: 4px; padding: 8px 10px; max-height: 50vh; overflow: auto; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--surface);
   font-weight: 400; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
 :is(.essay-text, .essay-help) .found { text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.essay-feedback { margin-top: 6px; }
+.essay-feedback > .row { margin-bottom: 4px; }
 .essay-text .unit-tag { margin: 0 1px 0 3px; font-size: 10px; font-weight: 700; line-height: 0; color: var(--text-2); }
 .essay-legend { margin: 2px 0 0; font-size: var(--fs-s); }
 .review .editor tr.essay-row > td { padding-top: 0; white-space: normal; }
