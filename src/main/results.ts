@@ -26,7 +26,8 @@ export async function rebuildResult(setDir: string, roster: Student[] | null, de
   const { rows, unmatched } = buildRows(key, roster, transcripts);
   const out = path.join(setDir, resultFileName(key, now()));
   const 전사정보 = [...new Set(transcripts.map(t => t.전사정보 ? `${t.전사정보.엔진}/${t.전사정보.모델}/${t.전사정보.규칙}${t.전사정보.채점 ? `+${t.전사정보.채점}` : ''}` : '사람'))].join(', ');
-  try { await writeResultXlsx(key, rows, unmatched, out, { 채점일시: stamp(now()), 프로그램버전: deps.version, 전사정보, 명단있음: !!roster }); }
+  try { await writeResultXlsx(key, rows, unmatched, out, { 채점일시: stamp(now()), 프로그램버전: deps.version, 전사정보, 명단있음: !!roster,
+    피드백: new Map(transcripts.flatMap(t => (t.피드백 ? [[t.page, t.피드백] as const] : []))) }); }
   catch (e) { throw friendlyFsError(e, '엑셀 파일'); }
   return { 엑셀: out };
 }

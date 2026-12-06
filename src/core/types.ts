@@ -82,8 +82,13 @@ export interface Transcript {
    * 0.2.12 전에 전사한 장에는 없다
    */
   논술글?: Record<string, string>;
+  /** 논술형 문항(번호를 글자로)마다 학생에게 줄 AI 피드백. 선생님이 고쳐 쓰고 확인한다. 채점에는 쓰지 않는다 */
+  피드백?: Record<string, EssayFeedback>;
   전사정보?: TranscribeInfo;
 }
+
+/** 글: 선생님이 고칠 수 있는 피드백 글. 규칙: 만든 규칙 판(feedback-v1). 확인: 선생님이 읽고 배부해도 된다고 표시함 */
+export interface EssayFeedback { 글: string; 규칙: string; 일시: string; 확인?: boolean }
 
 export interface Student { 학년: number; 반: number; 번호: number; 이름: string | null }
 

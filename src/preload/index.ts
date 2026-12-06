@@ -10,7 +10,7 @@ const CHANNELS = {
   draftKey: 'ai:draft-key', reviseKey: 'ai:revise-key', extractText: 'file:extract-text', tryPage: 'ai:try-page', startRun: 'run:start', cancelRun: 'run:cancel', progress: 'run:progress', addPages: 'pages:add', deletePage: 'pages:delete', deletePages: 'pages:delete-many', recordUpload: 'pages:record-upload',
   saveTranscript: 'review:save', buildResult: 'review:build-result', openResult: 'review:open-result', buildCumulative: 'review:build-cumulative', setUnitResults: 'review:unit-results',
   setNameMask: 'set:name-mask', setIdentityMask: 'set:identity-mask', setAnswerRegion: 'set:answer-region', setAnswerRegions: 'set:answer-regions', findAnswerRegions: 'ai:find-regions', setEffort: 'set:effort', setTranscribeMode: 'set:transcribe-mode', matchRoster: 'roster:match',
-  applyCase: 'case:apply', revertCase: 'case:revert', removeCase: 'case:remove', rejudge: 'judge:rule', judgeWithModel: 'judge:model',
+  applyCase: 'case:apply', revertCase: 'case:revert', removeCase: 'case:remove', rejudge: 'judge:rule', judgeWithModel: 'judge:model', feedbackPage: 'feedback:page', feedbackAll: 'feedback:all',
   updateStatus: 'update:status', checkUpdate: 'update:check', downloadUpdate: 'update:download', installUpdate: 'update:install',
   createSampleSet: 'sample:create', makeDefaultSemester: 'semester:make-default',
 } as const;
@@ -82,6 +82,8 @@ const api: GeulnunApi = {
   removeCase: (폴더, 단위, 답) => call(CHANNELS.removeCase, 폴더, 단위, 답),
   rejudge: (폴더) => call(CHANNELS.rejudge, 폴더),
   judgeWithModel: (폴더, opts) => call(CHANNELS.judgeWithModel, 폴더, opts),
+  feedbackPage: (폴더, t, 문항) => call(CHANNELS.feedbackPage, 폴더, t, 문항),
+  feedbackAll: (폴더) => call(CHANNELS.feedbackAll, 폴더),
   updateStatus: () => call(CHANNELS.updateStatus),
   checkUpdate: () => call(CHANNELS.checkUpdate),
   downloadUpdate: () => call(CHANNELS.downloadUpdate),

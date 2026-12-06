@@ -2,12 +2,12 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { caseRequest, caseRevertRequest, planApplyCase, planCaseRevert } from '../core/cases.js';
-import { isConfirmed, maskRectArg, parseKey } from '../core/key.js';
+import { essayQuestions, isConfirmed, maskRectArg, parseKey } from '../core/key.js';
 import { addCase, rejudgeAll, removeCase, type Change } from '../core/rejudge.js';
 import { matchRoster, readRoster } from '../core/roster.js';
 import { loadSet, listPages, pageImageName, readSourceText, saveTranscript } from '../core/setio.js';
-import { unjudgedUnits } from '../core/transcript.js';
-import { DataError, pageTag, type AnswerKey, type MaskRect, type QtyUnit, type Student, type Transcript } from '../core/types.js';
+import { parseTranscript, unjudgedUnits } from '../core/transcript.js';
+import { DataError, pageTag, type AnswerKey, type EssayFeedback, type MaskRect, type QtyUnit, type Student, type Transcript } from '../core/types.js';
 import { casesOnChangedAnswers, mapUnits, remapCases, remapRegions } from '../core/unit-map.js';
 import { planUnitResults, uncheckChanged, unitResultsRequest } from '../core/unit-results.js';
 import { ApiProvider, classifyApiError } from '../engine/api.js';
@@ -16,15 +16,16 @@ import { CODEX, CodexProvider, codexEnv, codexStatus, locateCodex } from '../eng
 import { childEnv } from '../engine/env.js';
 import { GEMINI, GeminiProvider, testGeminiKey } from '../engine/gemini.js';
 import { OPENAI, OpenAIProvider, testOpenAIKey } from '../engine/openai.js';
+import { essayFeedback } from '../engine/feedback.js';
 import { judgePage } from '../engine/judge.js';
 import { draftKey, reviseKeyDraft, type KeyDraftInput, type KeyReviseInput } from '../engine/keydraft.js';
 import { imageToSend, regionImageToSend, type JpegMasker } from '../engine/privacy.js';
 import { findRegions, type FoundRegions } from '../engine/regions.js';
 import { EngineError, userFacingMessage, type Effort, type TranscribeProvider } from '../engine/provider.js';
-import { JUDGE_RULES, loadRules, ONE_STEP_RULES, TRANSCRIBE_RULES } from '../engine/rules.js';
+import { FEEDBACK_RULES, JUDGE_RULES, loadRules, ONE_STEP_RULES, TRANSCRIBE_RULES } from '../engine/rules.js';
 import { claudeStatus, locateClaude } from '../engine/status.js';
 import { transcribePage, transcribeSet } from '../engine/transcribe.js';
-import { DEFAULT_EFFORT, DEFAULT_MODEL, type CaseResult, type CaseRevertResult, type CliStatusView, type JudgeResult, type KeyDraftResult, type Profile, type ProgressEvent, type RejudgeResult, type RunResult, type SaveKeyResult, type UnitResultsResult } from '../shared/ipc.js';
+import { DEFAULT_EFFORT, DEFAULT_MODEL, type CaseResult, type CaseRevertResult, type CliStatusView, type FeedbackResult, type JudgeResult, type KeyDraftResult, type Profile, type ProgressEvent, type RejudgeResult, type RunResult, type SaveKeyResult, type UnitResultsResult } from '../shared/ipc.js';
 import { addRun, runMeter, statKey, type RunStat } from '../shared/estimate.js';
 import { openInstall, openLogin } from './launch.js';
 import { rebuildResult, saveKeyFile } from './results.js';
@@ -460,6 +461,57 @@ export class EngineBridge {
         }
       }
       return { 바뀐장, failed, 다시확인, ...await this.rebuildSafe(setDir) };
+    } finally { this.current = null; }
+  }
+
+  /**
+   * 답안지별 검토의 'AI 피드백': 화면에서 고치던 전사(저장 전 판정 포함)로 한 문항의 피드백을 만들어 돌려준다.
+   * 저장하지 않는다: 선생님이 읽고 고친 뒤 장을 저장할 때 함께 저장된다
+   */
+  async feedbackPage(setDir: string, raw: unknown, 문항: number): Promise<EssayFeedback> {
+    if (this.current) throw new DataError('이미 실행 중입니다. 끝나거나 중단된 뒤 다시 하세요');
+    const ac = this.current = new AbortController();
+    try {
+      const { key } = await this.confirmedSet(setDir);
+      if (!essayQuestions(key).includes(문항)) throw new DataError(`${문항}번은 논술형 문항이 아닙니다`);
+      const t = parseTranscript(JSON.stringify(raw), '검토 화면');
+      return (await essayFeedback(await this.provider(), key, await loadRules(FEEDBACK_RULES), t, 문항, ac.signal, await this.effortFor(key))).피드백;
+    } finally { this.current = null; }
+  }
+
+  /**
+   * 채점 실행의 'AI 피드백': 글 전체가 있고 피드백이 아직 없는 장·문항만 만들어 저장한다(선생님이 고친 피드백을 덮어쓰지 않는다).
+   * 판정은 바꾸지 않으므로 확인 표시도 그대로 둔다
+   */
+  async feedbackAll(setDir: string, onProgress: (e: ProgressEvent) => void): Promise<FeedbackResult> {
+    if (this.current) throw new DataError('이미 실행 중입니다. 끝나거나 중단된 뒤 다시 하세요');
+    const ac = this.current = new AbortController();
+    try {
+      const { key, transcripts } = await this.confirmedSet(setDir);
+      const qs = essayQuestions(key).map(String);
+      const todo = transcripts.flatMap(t => qs.filter(q => t.논술글?.[q]?.trim() && !t.피드백?.[q]).map(q => ({ t, q })));
+      if (!todo.length) throw new DataError('피드백을 만들 글이 없습니다(논술형 글 전체가 있는 장은 모두 피드백이 있습니다)');
+      const provider = await this.provider(), rules = await loadRules(FEEDBACK_RULES), effort = await this.effortFor(key);
+      const latest = new Map(transcripts.map(t => [t.page, t]));
+      const failed: FeedbackResult['failed'] = [];
+      let done = 0, 만든 = 0;
+      for (const { t, q } of todo) {
+        if (ac.signal.aborted) break;
+        try {
+          const r = await essayFeedback(provider, key, rules, t, Number(q), ac.signal, effort);
+          const cur = latest.get(t.page)!, next = { ...cur, 피드백: { ...cur.피드백, [q]: r.피드백 } };
+          await saveTranscript(setDir, next);
+          latest.set(t.page, next); 만든++; // 한 장에 논술형 문항이 여럿이면 앞 문항의 피드백을 지우지 않게
+          onProgress({ page: t.page, done: ++done, total: todo.length, inputTokens: r.inputTokens, outputTokens: r.outputTokens });
+        } catch (e) {
+          if (e instanceof EngineError && e.kind === 'cancelled') break;
+          const error = userFacingMessage(e);
+          failed.push({ page: t.page, error });
+          onProgress({ page: t.page, done: ++done, total: todo.length, error });
+          if (e instanceof EngineError && ['signed-out', 'not-installed', 'needs-update'].includes(e.kind)) break;
+        }
+      }
+      return { 만든, failed, ...(만든 ? await this.rebuildSafe(setDir) : {}) };
     } finally { this.current = null; }
   }
 

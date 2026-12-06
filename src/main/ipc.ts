@@ -238,6 +238,11 @@ export function registerIpc(d: IpcDeps): void {
   h(CHANNELS.removeCase, async (폴더: string, 단위: string, 답: string) => d.bridge.removeCase(await setDir(폴더), 단위, 답));
   h(CHANNELS.rejudge, async (폴더: string) => d.bridge.rejudge(await setDir(폴더)));
   h(CHANNELS.judgeWithModel, async (폴더: string, opts: { pages?: unknown; 미채점?: unknown }) => d.bridge.judgeWithModel(await setDir(폴더), pageList(opts?.pages), e => d.window()?.webContents.send(CHANNELS.progress, e), { 미채점: opts?.미채점 === true }));
+  h(CHANNELS.feedbackPage, async (폴더: string, raw: unknown, 문항: unknown) => {
+    if (!Number.isInteger(문항)) throw new DataError('문항 번호가 정수가 아닙니다');
+    return d.bridge.feedbackPage(await setDir(폴더), raw, 문항 as number); // 전사 모양은 bridge가 parseTranscript로 검사한다
+  });
+  h(CHANNELS.feedbackAll, async (폴더: string) => d.bridge.feedbackAll(await setDir(폴더), e => d.window()?.webContents.send(CHANNELS.progress, e)));
   h(CHANNELS.createSampleSet, async () => ({ 폴더: await copySampleSet(d.sampleDir, await semester()) }));
   h(CHANNELS.makeDefaultSemester, async () => { const p = await makeDefaultSemester(app.getPath('documents')); await d.settings.save({ 학기폴더: p }); return p; });
   h(CHANNELS.updateStatus, async () => d.updater.status());

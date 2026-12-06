@@ -32,6 +32,13 @@ export function parseTranscript(text: string, where: string): Transcript {
     const ok = t.논술글 && typeof t.논술글 === 'object' && !Array.isArray(t.논술글) ? Object.entries(t.논술글).filter(([, v]) => typeof v === 'string') : [];
     if (ok.length) t.논술글 = Object.fromEntries(ok); else delete t.논술글;
   }
+  // 피드백도 채점에 쓰지 않는 칸이라 모양이 틀린 항목은 버린다
+  if (t.피드백 !== undefined) {
+    const ok = t.피드백 && typeof t.피드백 === 'object' && !Array.isArray(t.피드백)
+      ? Object.entries(t.피드백).filter(([, v]: [string, any]) => v && typeof v.글 === 'string' && typeof v.규칙 === 'string' && typeof v.일시 === 'string') : [];
+    if (ok.length) t.피드백 = Object.fromEntries(ok.map(([q, v]: [string, any]) => [q, { 글: v.글, 규칙: v.규칙, 일시: v.일시, ...(v.확인 === true ? { 확인: true } : {}) }]));
+    else delete t.피드백;
+  }
   // 답 위치도 화면에만 쓴다. 0~1의 수가 아니면(모델이 null·퍼센트로 준 것 포함) 그 단위의 위치를 모르는 것으로 둔다. 전사를 실패로 보지 않는다
   for (const v of Object.values(t.정량)) {
     if (v && typeof v === 'object' && '위치' in v && !(typeof v.위치 === 'number' && v.위치 >= 0 && v.위치 <= 1)) delete v.위치;

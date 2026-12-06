@@ -2,10 +2,11 @@ import path from 'node:path';
 import type ExcelJS from 'exceljs';
 import { loadExcel } from './excel.js';
 import { fullScore, headcount, unitPoints } from './key.js';
-import { DataError, type AnswerKey, type Panjeong, type Row } from './types.js';
+import { DataError, type AnswerKey, type EssayFeedback, type Panjeong, type Row } from './types.js';
 
 /** 명단있음: 명단으로 행을 만들었는지. 없으면 반별 인원이 있는 반만 미제출을 알 수 있다 */
-export interface ResultInfo { 채점일시: string; 프로그램버전: string; 전사정보: string; 명단있음?: boolean }
+/** 피드백: 장 번호 → 논술형 문항(번호를 글자로) → AI 피드백. 하나라도 있으면 'AI 피드백' 시트를 만든다 */
+export interface ResultInfo { 채점일시: string; 프로그램버전: string; 전사정보: string; 명단있음?: boolean; 피드백?: Map<number, Record<string, EssayFeedback>> }
 
 const WHO = ['학년', '반', '번호', '이름'] as const;
 const PERCENT = '0.0%';
@@ -125,6 +126,15 @@ export async function writeResultXlsx(key: AnswerKey, rows: Row[], unmatched: Ro
   ws.addRow([...WHO, ...qty, ...qual]);
   for (const r of all) ws.addRow([...WHO.map(k => r[k]), ...[...qty, ...qual].map(i => r.답[i] ?? null)]);
   finish(ws, { widths: { 4: 20 }, students: true });
+
+  // 긴 글이라 결과 시트의 열 대신 학생·문항마다 한 행으로 따로 둔다
+  const fb = all.flatMap(r => Object.entries((r.page !== null && info.피드백?.get(r.page)) || {}).map(([q, f]) => ({ r, q, f })));
+  if (fb.length) {
+    ws = wb.addWorksheet('AI 피드백');
+    ws.addRow([...WHO, '문항', '선생님 확인', '피드백']);
+    for (const { r, q, f } of fb) ws.addRow([...WHO.map(k => r[k]), Number(q), f.확인 ? '확인' : null, f.글]);
+    finish(ws, { widths: { 4: 20, 6: 12, 7: 90 }, wrapCol: 7, students: true });
+  }
 
   ws = wb.addWorksheet('정답표');
   ws.addRow(['id', '문항', '설명', '정답', '허용', '핵심', '배점']);

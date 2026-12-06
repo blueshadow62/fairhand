@@ -1,7 +1,7 @@
 import type { AnswerPdfOptions, AnswerPdfResult } from '../core/answer-pdf.js';
 import type { CriteriaOptions } from '../core/criteria.js';
 import type { CaseChange, CaseRevertRequest } from '../core/cases.js';
-import type { AnswerKey, Case, MaskRect, Student, Transcript, TranscribeMode, UploadRecord } from '../core/types.js';
+import type { AnswerKey, Case, EssayFeedback, MaskRect, Student, Transcript, TranscribeMode, UploadRecord } from '../core/types.js';
 import type { ChangedAnswerCase } from '../core/unit-map.js';
 import type { RunStat } from './estimate.js';
 import type { UnitResultsRequest } from '../core/unit-results.js';
@@ -66,6 +66,8 @@ export interface KeyDraftResult { 정량: AnswerKey['정량']; 정성: AnswerKey
 /** 다시확인: 다시 판정(규칙·모델)이 이미 확인한 판정을 바꿔 확인을 푼 장. 다시 판정만 채운다 */
 export interface RejudgeResult { 바뀐장: { page: number; 변경: string[] }[]; 다시확인?: number[]; 엑셀?: string; 엑셀오류?: string }
 export interface JudgeResult extends RejudgeResult { failed: { page: number; error: string }[] }
+/** AI 피드백 일괄 결과. 만든: 새로 만든 장·문항 수 */
+export interface FeedbackResult { 만든: number; failed: { page: number; error: string }[]; 엑셀?: string; 엑셀오류?: string }
 /** 사례 기록 결과. 판정변경: 바뀐 장마다 그 단위의 이전·이후(되돌리기에 쓴다), 이전사례: 이 기록이 바꿔 쓴 같은 답의 사례 */
 export interface CaseResult extends RejudgeResult { 판정변경: CaseChange[]; 이전사례?: Case }
 /** 되돌리기 결과. 사례: 지운 사례 수, 복원: 이전 값으로 돌린 판정 수, 건너뜀: 그사이 바뀌어 그대로 둔 판정 수 */
@@ -97,7 +99,7 @@ export const CHANNELS = {
   draftKey: 'ai:draft-key', reviseKey: 'ai:revise-key', extractText: 'file:extract-text', tryPage: 'ai:try-page', startRun: 'run:start', cancelRun: 'run:cancel', progress: 'run:progress', addPages: 'pages:add', deletePage: 'pages:delete', deletePages: 'pages:delete-many', recordUpload: 'pages:record-upload',
   saveTranscript: 'review:save', buildResult: 'review:build-result', openResult: 'review:open-result', buildCumulative: 'review:build-cumulative', setUnitResults: 'review:unit-results',
   setNameMask: 'set:name-mask', setIdentityMask: 'set:identity-mask', setAnswerRegion: 'set:answer-region', setAnswerRegions: 'set:answer-regions', findAnswerRegions: 'ai:find-regions', setEffort: 'set:effort', setTranscribeMode: 'set:transcribe-mode', matchRoster: 'roster:match',
-  applyCase: 'case:apply', revertCase: 'case:revert', removeCase: 'case:remove', rejudge: 'judge:rule', judgeWithModel: 'judge:model',
+  applyCase: 'case:apply', revertCase: 'case:revert', removeCase: 'case:remove', rejudge: 'judge:rule', judgeWithModel: 'judge:model', feedbackPage: 'feedback:page', feedbackAll: 'feedback:all',
   updateStatus: 'update:status', checkUpdate: 'update:check', downloadUpdate: 'update:download', installUpdate: 'update:install',
   createSampleSet: 'sample:create', makeDefaultSemester: 'semester:make-default',
 } as const;
@@ -182,6 +184,10 @@ export interface GeulnunApi {
   rejudge(폴더: string): Promise<RejudgeResult>;
   /** 글만 보내는 AI 채점(2단계). 미채점이면 미채점 단위가 남은 장의 그 단위만('AI 채점'), 아니면 고른 장의 모든 단위('모델로 다시 판정'). 진행은 onProgress */
   judgeWithModel(폴더: string, opts: { pages?: number[]; 미채점?: boolean }): Promise<JudgeResult>;
+  /** 고치던 전사 한 장의 논술형 문항 하나에 AI 피드백을 만들어 돌려준다(저장하지 않는다). 중단은 cancelRun */
+  feedbackPage(폴더: string, t: Transcript, 문항: number): Promise<EssayFeedback>;
+  /** 피드백이 없는 장·문항에 AI 피드백을 만들어 저장한다. 진행은 onProgress */
+  feedbackAll(폴더: string): Promise<FeedbackResult>;
   updateStatus(): Promise<UpdateStatus>;
   /** 사용자가 누른 확인이라 자동 확인이 꺼져 있어도 한다. 개발 실행·맥 시험판이면 아무것도 하지 않는다 */
   checkUpdate(): Promise<void>;

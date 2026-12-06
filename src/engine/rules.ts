@@ -11,6 +11,7 @@ export const ONE_STEP_RULES = 'transcribe-v1';
 /** 전사 방식 '두단계'가 쓰는 규칙: 1단계 전사(그림, 정답 없음)와 2단계 AI 채점(글과 정답표, 그림·신원 없음) */
 export const TRANSCRIBE_RULES = 'transcribe-v2';
 export const JUDGE_RULES = 'judge-v1';
+export const FEEDBACK_RULES = 'feedback-v1';
 /** 이 규칙 판의 전사가 판정까지 받는지(transcribe-v1). 아니면 받은 단위는 미채점에서 시작한다 */
 export const judgesInTranscribe = (버전: string): boolean => 버전 === ONE_STEP_RULES;
 
