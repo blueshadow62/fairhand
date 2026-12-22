@@ -1,5 +1,6 @@
 import { DEFAULT_OPENAI_MODEL } from '../shared/ipc.js';
 import type { FetchLike } from './gemini.js';
+import { latestModel, LOOKUP_TIMEOUT_MS, newestVersion } from './models.js';
 import { EngineError, requestImages, transcribeRequest, userFacingMessage, type EngineErrorKind, type RawResult, type StructuredRequest, type TranscribeInput, type TranscribeProvider } from './provider.js';
 
 /** 안내 문구에 쓰는 이름(provider.ts의 userFacingMessage가 이 이름으로 OpenAI API 전용 안내를 고른다) */
@@ -76,9 +77,21 @@ export function parseOpenAIResponse(res: unknown, fallbackModel: string): RawRes
 
 const defaultFetch: FetchLike = (url, init) => fetch(url, init);
 
+/** 이 키로 쓸 수 있는 모델 중 계열(astra·sol)의 최신 버전 */
+function latestOpenAI(apiKey: string, family: string, doFetch: FetchLike, signal?: AbortSignal): Promise<string> {
+  return latestModel(family, apiKey, async () => {
+    const timeout = AbortSignal.timeout(LOOKUP_TIMEOUT_MS);
+    const res = await doFetch(`${OPENAI_API}/models`, { method: 'GET', headers: { authorization: `Bearer ${apiKey}` }, signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+    const body = res.ok ? await res.json() : null;
+    return newestVersion((isObj(body) && Array.isArray(body.data) ? body.data : []).map((m: any) => String(m?.id)), 'gpt', family);
+  });
+}
+
 export class OpenAIProvider implements TranscribeProvider {
   readonly id = 'openai' as const;
   readonly model: string;
+  /** 한 번의 실행(여러 장 동시) 안에서는 한 번만 찾고 같은 모델을 쓴다 */
+  private resolved?: Promise<string>;
   private readonly apiKey: string;
   private readonly doFetch: FetchLike;
   private readonly timeoutMs: number;
@@ -93,21 +106,24 @@ export class OpenAIProvider implements TranscribeProvider {
 
   async complete(req: StructuredRequest, signal: AbortSignal): Promise<RawResult> {
     if (signal.aborted) throw new EngineError('cancelled', '중단됨');
+    const model = await (this.resolved ??= latestOpenAI(this.apiKey, this.model, this.doFetch, signal));
+    if (signal.aborted) throw new EngineError('cancelled', '중단됨');
     const both = AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]);
     let res: Awaited<ReturnType<FetchLike>>, body: unknown;
     try {
       res = await this.doFetch(`${OPENAI_API}/responses`, {
         method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${this.apiKey}` },
-        body: JSON.stringify(buildOpenAIRequest(req, this.model)), signal: both });
+        body: JSON.stringify(buildOpenAIRequest(req, model)), signal: both });
       body = await res.json().catch(() => null);
     } catch (e) { throw classifyOpenAIThrown(e, signal.aborted); }
     if (!res.ok) throw classifyOpenAIHttp(res.status, body);
-    return parseOpenAIResponse(body, this.model);
+    return parseOpenAIResponse(body, model);
   }
 }
 
-/** 설정의 '연결 확인'. 모델 정보를 읽어 키와 모델을 함께 확인한다(토큰을 쓰지 않는다) */
-export async function testOpenAIKey(apiKey: string, model: string = DEFAULT_OPENAI_MODEL, doFetch: FetchLike = defaultFetch): Promise<{ ok: boolean; message: string }> {
+/** 설정의 '연결 확인'. 실제로 쓸 모델(계열이면 최신)의 정보를 읽어 키와 모델을 함께 확인한다(토큰을 쓰지 않는다) */
+export async function testOpenAIKey(apiKey: string, family: string = DEFAULT_OPENAI_MODEL, doFetch: FetchLike = defaultFetch): Promise<{ ok: boolean; message: string }> {
+  const model = await latestOpenAI(apiKey, family, doFetch);
   try {
     const res = await doFetch(`${OPENAI_API}/models/${encodeURIComponent(model)}`, { method: 'GET', headers: { authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(20_000) });
     if (res.ok) return { ok: true, message: '연결됐습니다' };

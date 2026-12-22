@@ -79,7 +79,7 @@ export class CliProvider implements TranscribeProvider {
         const timer = setTimeout(() => finish(new EngineError('timeout', `${this.timeoutMs / 1000}초 안에 답하지 않음`)), this.timeoutMs);
         const act = (o: ReturnType<CliTurn['onLine']>) => {
           if (o.type === 'write') { if (child.stdin?.writable) child.stdin.write(o.line); }
-          else if (o.type === 'done') finish(undefined, { output: o.output, inputTokens: o.usage?.input, outputTokens: o.usage?.output, model: this.model });
+          else if (o.type === 'done') finish(undefined, { output: o.output, inputTokens: o.usage?.input, outputTokens: o.usage?.output, model: turn.model ?? this.model });
           else if (o.type === 'fail') finish(o.error);
         };
         child.on('error', (e: NodeJS.ErrnoException) => finish(new EngineError(e.code === 'ENOENT' ? 'not-installed' : 'other', `Claude Code 실행 실패: ${e.message}`)));

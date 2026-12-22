@@ -6,7 +6,7 @@ import { keyDraftSchema } from '../src/engine/keydraft.js';
 import { OPENAI_API, OpenAIProvider, buildOpenAIRequest, classifyOpenAIHttp, classifyOpenAIThrown, parseOpenAIResponse, testOpenAIKey } from '../src/engine/openai.js';
 import { EngineError, userFacingMessage, withRetry, type StructuredRequest } from '../src/engine/provider.js';
 import { transcriptSchema } from '../src/engine/schema.js';
-import { DEFAULT_OPENAI_MODEL } from '../src/shared/ipc.js';
+import { FALLBACK_MODELS } from '../src/shared/ipc.js';
 import type { AnswerKey } from '../src/core/types.js';
 
 const REQ: StructuredRequest = { system: 'SYS', user: 'USER', imageJpegBase64: 'QUJD', images: ['REVG'], schema: { type: 'object', properties: { a: { type: 'integer' } }, required: ['a'], additionalProperties: false }, effort: 'xhigh' };
@@ -73,10 +73,10 @@ test('OpenAIProvider: 키는 머리글(Bearer)로, /responses에 보내고 답�
   const { f, calls } = fakeFetch(200, reply('{"a":3}'));
   const r = await new OpenAIProvider({ apiKey: 'sk-test', fetch: f }).complete(REQ, new AbortController().signal);
   assert.deepEqual(r.output, { a: 3 });
-  assert.equal(calls[0]!.url, `${OPENAI_API}/responses`);
-  assert.equal(calls[0]!.init.headers.authorization, 'Bearer sk-test');
-  assert.ok(!calls[0]!.url.includes('sk-test'));
-  assert.equal(JSON.parse(calls[0]!.init.body!).model, DEFAULT_OPENAI_MODEL);
+  const post = calls.at(-1)!; // 앞에 모델 목록 조회가 있다
+  assert.equal(post.url, `${OPENAI_API}/responses`);
+  for (const c of calls) { assert.equal(c.init.headers.authorization, 'Bearer sk-test'); assert.ok(!c.url.includes('sk-test')); }
+  assert.equal(JSON.parse(post.init.body!).model, FALLBACK_MODELS.astra);
   await assert.rejects(new OpenAIProvider({ apiKey: 'k', fetch: fakeFetch(401, null).f }).complete(REQ, new AbortController().signal), (e: EngineError) => e.kind === 'signed-out');
   const ac = new AbortController(); ac.abort();
   await assert.rejects(new OpenAIProvider({ apiKey: 'k', fetch: f }).complete(REQ, ac.signal), (e: EngineError) => e.kind === 'cancelled');

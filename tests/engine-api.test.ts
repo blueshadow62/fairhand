@@ -12,12 +12,12 @@ const input = { imageJpegBase64: 'AAAA', key, rules, page: 2, effort: 'high' as 
 const out = { page: 2, grade: 3, class: 1, number: 2, name: null, id_confidence: '추정', quant: [{ id: '1-1', answer: '', verdict: '빈칸' }, { id: '3-1', answer: '', verdict: '빈칸' }], qual: [{ id: 'E1', responded: false, answer: '' }], notes: ['번호 흐림'] };
 const fakeClient = (reply: any) => {
   const calls: any[] = [];
-  return { calls, client: { beta: { messages: { create: async (p: any) => { calls.push(p); if (reply instanceof Error) throw reply; return reply; } } } } };
+  return { calls, client: { models: { list: async () => ({ data: [] }) }, beta: { messages: { create: async (p: any) => { calls.push(p); if (reply instanceof Error) throw reply; return reply; } } } } };
 };
 
 test('buildRequest: 모델·스키마·그림·effort·fallbacks', () => {
   const r = buildRequest(transcribeRequest(input)) as any;
-  assert.equal(r.model, 'claude-opus-5-5');
+  assert.equal(r.model, 'claude-opus-5-6');
   assert.equal(r.max_tokens, MAX_TOKENS);
   assert.ok(MAX_TOKENS >= 32000); // 손글씨 장 하나가 생각을 포함해 3만 토큰 가까이 쓴다(2026-11-08)
   assert.equal(r.output_config.effort, 'high');
@@ -49,7 +49,7 @@ test('ApiProvider: 길이 한도에 걸려 잘린 답은 다시 묻지 않는 �
   await assert.rejects(new ApiProvider({ client: cut.client }).transcribe(input, new AbortController().signal),
     (e: unknown) => e instanceof EngineError && e.kind === 'other' && /길이 한도/.test(e.message));
   const opts: any[] = [];
-  const ok = { beta: { messages: { create: async (_p: any, o: any) => { opts.push(o); return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(out) }], usage: {} }; } } } };
+  const ok = { models: { list: async () => ({ data: [] }) }, beta: { messages: { create: async (_p: any, o: any) => { opts.push(o); return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(out) }], usage: {} }; } } } };
   await new ApiProvider({ client: ok }).transcribe(input, new AbortController().signal);
   assert.equal(opts[0].timeout, REQUEST_TIMEOUT_MS);
 });
@@ -82,5 +82,5 @@ test('buildRequest: images[]가 모두 image 블록으로', () => {
 
 test('buildRequest: 모델 인수가 요청의 model이 된다', () => {
   assert.equal(buildRequest({ system: 'S', user: 'U', schema: { type: 'object' }, effort: 'medium' }, 'claude-sonnet-5-5').model, 'claude-sonnet-5-5');
-  assert.equal(buildRequest({ system: 'S', user: 'U', schema: { type: 'object' }, effort: 'medium' }).model, 'claude-opus-5-5');
+  assert.equal(buildRequest({ system: 'S', user: 'U', schema: { type: 'object' }, effort: 'medium' }).model, 'claude-opus-5-6');
 });

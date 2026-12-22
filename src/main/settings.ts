@@ -3,7 +3,7 @@ import path from 'node:path';
 import { DataError } from '../core/types.js';
 import type { OnlineFormConfig } from '../core/online-exam.js';
 import type { RunStat } from '../shared/estimate.js';
-import { CONCURRENCY_CHOICES, DEFAULT_ANSWER_POSITIONS, DEFAULT_CONCURRENCY, EFFORTS, GEMINI_MODELS, MODELS, OPENAI_MODELS, THEMES, type EffortLevel, type ModelId, type Profile, type Rotation, type Settings, type Theme } from '../shared/ipc.js';
+import { CONCURRENCY_CHOICES, DEFAULT_ANSWER_POSITIONS, DEFAULT_CONCURRENCY, EFFORTS, modelFamily, THEMES, type EffortLevel, type Profile, type Rotation, type Settings, type Theme } from '../shared/ipc.js';
 
 export const DEFAULT_PROFILE: Profile = { id: 'cli-default', 이름: 'Claude Code', 종류: 'cli' };
 const ROTATIONS: Rotation[] = [0, 90, 180, 270];
@@ -34,14 +34,17 @@ function parseProfile(v: unknown, platform: NodeJS.Platform): Profile | null {
   // Codex 모델 이름은 목록이 정해져 있지 않아 명령줄에 안전한 글자만 받는다
   const codexModel = optStr(v.모델);
   if (p.종류 === 'codex') { if (codexModel && /^[\w.:-]{1,64}$/.test(codexModel)) p.모델 = codexModel; }
-  else if (p.종류 === 'gemini') { if ((GEMINI_MODELS as readonly string[]).includes(v.모델 as string)) p.모델 = v.모델 as string; }
-  else if (p.종류 === 'openai') { if ((OPENAI_MODELS as readonly string[]).includes(v.모델 as string)) p.모델 = v.모델 as string; }
-  else if ((MODELS as readonly string[]).includes(v.모델 as string)) p.모델 = v.모델 as ModelId;
+  else { const family = modelFamily(p.종류, v.모델); if (family) p.모델 = family; } // 버전을 적던 옛 설정은 계열로 옮긴다
   if ((EFFORTS as readonly string[]).includes(v.노력 as string)) p.노력 = v.노력 as EffortLevel;
   return p;
 }
 
 const MAX_STAT_KEYS = 50;
+/** 옛 열쇠의 고정 버전(api|claude-opus-5-5|medium)을 지금의 statKey 꼴(api|opus|medium)로 */
+const statKeyNow = (k: string): string => {
+  const [종류 = '', 모델, ...rest] = k.split('|');
+  return [종류, modelFamily(종류, 모델) ?? 모델, ...rest].join('|');
+};
 /** 전사기록: 열쇠는 짧은 글자, 값은 0 이상의 유한한 수 다섯 개. 하나라도 틀린 항목은 버린다(예상에만 쓰므로 버려도 다시 쌓인다) */
 function parseStats(v: unknown): Record<string, RunStat> | undefined {
   if (!isObj(v)) return undefined;
@@ -50,7 +53,7 @@ function parseStats(v: unknown): Record<string, RunStat> | undefined {
     if (!k || k.length > 100 || !isObj(s)) continue;
     const nums = [s.장, s.초, s.토큰장, s.입력, s.출력];
     if (!nums.every(n => typeof n === 'number' && Number.isFinite(n) && n >= 0)) continue;
-    out[k] = { 장: s.장 as number, 초: s.초 as number, 토큰장: s.토큰장 as number, 입력: s.입력 as number, 출력: s.출력 as number };
+    out[statKeyNow(k)] = { 장: s.장 as number, 초: s.초 as number, 토큰장: s.토큰장 as number, 입력: s.입력 as number, 출력: s.출력 as number };
   }
   return Object.keys(out).length ? out : undefined;
 }

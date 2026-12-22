@@ -37,13 +37,13 @@ test('CliProvider: initialize → user → init 확인 → 결과', async () => 
   const f = fakeSpawn((lines, o) => {
     if (lines.length === 1) o.write(j({ type: 'control_response', response: { subtype: 'success', request_id: 'initialize' } }));
     if (lines.length === 2) {
-      o.write(j({ type: 'system', subtype: 'init', tools: [STRUCTURED_OUTPUT_TOOL], mcp_servers: [] }));
+      o.write(j({ type: 'system', subtype: 'init', model: 'claude-opus-5-6', tools: [STRUCTURED_OUTPUT_TOOL], mcp_servers: [] }));
       o.write(j({ type: 'result', subtype: 'success', is_error: false, structured_output: out, usage: { input_tokens: 100, output_tokens: 50 } }));
     }
   });
   const p = new CliProvider({ program, spawn: f.spawn, killTree: () => {} });
   const r = await p.transcribe(input, new AbortController().signal);
-  assert.deepEqual(r.output, out); assert.equal(r.inputTokens, 100); assert.equal(r.model, 'claude-opus-5-5');
+  assert.deepEqual(r.output, out); assert.equal(r.inputTokens, 100); assert.equal(r.model, 'claude-opus-5-6'); // 별칭(opus)이 아니라 CLI가 알린 실제 모델
   assert.equal(f.calls[0]!.command, program.command);
   assert.ok(f.calls[0]!.args.includes('--json-schema'));
 });

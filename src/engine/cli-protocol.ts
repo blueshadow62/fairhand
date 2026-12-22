@@ -5,7 +5,7 @@ import { MODEL } from './provider.js';
 export { MODEL };
 const INIT_ID = 'initialize';
 
-/** 고정 플래그 + 모델 + effort + 스키마. `--bare`는 구독 로그인을 읽지 않으므로 쓰지 않는다. */
+/** 고정 플래그 + 모델 + effort + 스키마. 모델은 Claude Code의 별칭(opus·sonnet)이라 설치된 판이 아는 최신 모델이 된다. `--bare`는 구독 로그인을 읽지 않으므로 쓰지 않는다. */
 export function launchArgs(schema: Record<string, unknown>, effort: string, model: string = MODEL): string[] {
   return ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
     '--tools', '', '--restricted', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence',
@@ -43,6 +43,8 @@ function classify(code: string | undefined, status: unknown, text: string, reset
 export class CliTurn {
   initialized = false;
   verified = false;
+  /** CLI가 알린 실제 모델 id. 별칭으로 불러도 전사 기록에 버전을 적으려고 받는다 */
+  model?: string;
   private failureCode?: string;
   private failureText = '';
   private resetsAt?: number;
@@ -67,6 +69,7 @@ export class CliTurn {
       }
       case 'system': {
         if (ev.subtype !== 'init') return { type: 'none' };
+        if (typeof ev.model === 'string' && ev.model) this.model = ev.model;
         const tools = Array.isArray(ev.tools) ? ev.tools : null;
         if (!tools) return fail('unsafe-tools', 'Claude Code가 도구 목록을 보고하지 않음');
         const exact = tools.length === 1 && tools[0] === STRUCTURED_OUTPUT_TOOL;

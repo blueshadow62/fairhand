@@ -4,6 +4,7 @@ import { parseTranscript, validateTranscripts } from '../core/transcript.js';
 import { DataError, pageTag, type AnswerKey, type TranscribeInfo, type Transcript } from '../core/types.js';
 import { judgesInTranscribe, systemPrompt, transcribeSystemPrompt, userText, type Rules } from './rules.js';
 import { fromModelOutput, transcriptSchema } from './schema.js';
+import { DEFAULT_MODEL } from '../shared/ipc.js';
 
 export type EngineErrorKind = 'not-installed' | 'needs-update' | 'signed-out' | 'rate-limit' | 'overloaded' | 'network'
   | 'timeout' | 'refusal' | 'invalid-output' | 'unsafe-tools' | 'cancelled' | 'other';
@@ -14,8 +15,8 @@ export class EngineError extends Error {
 }
 
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-/** 기본 모델. CLI·API 두 경로가 같이 쓴다(프로필에 모델이 없을 때) */
-export const MODEL = 'claude-opus-5-5';
+/** 기본 모델(계열). CLI·API 두 경로가 같이 쓴다(프로필에 모델이 없을 때) */
+export const MODEL: string = DEFAULT_MODEL;
 
 /** 위치: 정량 단위마다 답의 세로 위치도 받는다(설정 '답 위치 받기'). 없거나 false면 지시문·양식이 위치 없이 그대로다 */
 /** 지문: 1단계(transcribe-v2) 지시문에만 넣는다. 한 번에 판정하는 v1은 지문 없이 전과 같다 */

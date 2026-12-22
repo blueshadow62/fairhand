@@ -1,4 +1,5 @@
 import { DEFAULT_GEMINI_MODEL } from '../shared/ipc.js';
+import { latestModel, LOOKUP_TIMEOUT_MS, newestVersion } from './models.js';
 import { EngineError, requestImages, transcribeRequest, userFacingMessage, type Effort, type EngineErrorKind, type RawResult, type StructuredRequest, type TranscribeInput, type TranscribeProvider } from './provider.js';
 
 /** 안내 문구에 쓰는 이름(provider.ts의 userFacingMessage가 이 이름으로 Gemini 전용 안내를 고른다) */
@@ -82,9 +83,23 @@ export function parseGeminiResponse(res: unknown, fallbackModel: string): RawRes
 
 const defaultFetch: FetchLike = (url, init) => fetch(url, init);
 
+/** 이 키로 쓸 수 있고 답을 만드는(generateContent) 모델 중 계열(argon·flash)의 최신 버전 */
+function latestGemini(apiKey: string, family: string, doFetch: FetchLike, signal?: AbortSignal): Promise<string> {
+  return latestModel(family, apiKey, async () => {
+    const timeout = AbortSignal.timeout(LOOKUP_TIMEOUT_MS);
+    // 기본 쪽 크기(50)로는 뒤쪽 모델이 빠질 수 있어 한 번에 받는 최대로 청한다
+    const res = await doFetch(`${GEMINI_API}/models?pageSize=1000`, { method: 'GET', headers: { 'x-goog-api-key': apiKey }, signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+    const body = res.ok ? await res.json() : null;
+    const usable = (isObj(body) && Array.isArray(body.models) ? body.models : []).filter((m: any) => Array.isArray(m?.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'));
+    return newestVersion(usable.map((m: any) => String(m.name).replace(/^models\//, '')), 'gemini', family);
+  });
+}
+
 export class GeminiProvider implements TranscribeProvider {
   readonly id = 'gemini' as const;
   readonly model: string;
+  /** 한 번의 실행(여러 장 동시) 안에서는 한 번만 찾고 같은 모델을 쓴다 */
+  private resolved?: Promise<string>;
   private readonly apiKey: string;
   private readonly doFetch: FetchLike;
   private readonly timeoutMs: number;
@@ -99,22 +114,25 @@ export class GeminiProvider implements TranscribeProvider {
 
   async complete(req: StructuredRequest, signal: AbortSignal): Promise<RawResult> {
     if (signal.aborted) throw new EngineError('cancelled', '중단됨');
+    const model = await (this.resolved ??= latestGemini(this.apiKey, this.model, this.doFetch, signal));
+    if (signal.aborted) throw new EngineError('cancelled', '중단됨');
     const both = AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]);
     let res: Awaited<ReturnType<FetchLike>>, body: unknown;
     try {
       // 키는 주소(로그·프록시에 남을 수 있음)가 아니라 머리글로 보낸다
-      res = await this.doFetch(`${GEMINI_API}/models/${encodeURIComponent(this.model)}:generateContent`, {
+      res = await this.doFetch(`${GEMINI_API}/models/${encodeURIComponent(model)}:generateContent`, {
         method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': this.apiKey },
-        body: JSON.stringify(buildGeminiRequest(req, this.model)), signal: both });
+        body: JSON.stringify(buildGeminiRequest(req, model)), signal: both });
       body = await res.json().catch(() => null);
     } catch (e) { throw classifyGeminiThrown(e, signal.aborted); }
     if (!res.ok) throw classifyGeminiHttp(res.status, body);
-    return parseGeminiResponse(body, this.model);
+    return parseGeminiResponse(body, model);
   }
 }
 
-/** 설정의 '연결 확인'. 모델 정보를 읽어 키와 모델을 함께 확인한다(토큰을 쓰지 않는다) */
-export async function testGeminiKey(apiKey: string, model: string = DEFAULT_GEMINI_MODEL, doFetch: FetchLike = defaultFetch): Promise<{ ok: boolean; message: string }> {
+/** 설정의 '연결 확인'. 실제로 쓸 모델(계열이면 최신)의 정보를 읽어 키와 모델을 함께 확인한다(토큰을 쓰지 않는다) */
+export async function testGeminiKey(apiKey: string, family: string = DEFAULT_GEMINI_MODEL, doFetch: FetchLike = defaultFetch): Promise<{ ok: boolean; message: string }> {
+  const model = await latestGemini(apiKey, family, doFetch);
   try {
     const res = await doFetch(`${GEMINI_API}/models/${encodeURIComponent(model)}`, { method: 'GET', headers: { 'x-goog-api-key': apiKey }, signal: AbortSignal.timeout(20_000) });
     if (res.ok) return { ok: true, message: '연결됐습니다' };

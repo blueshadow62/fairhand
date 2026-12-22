@@ -6,10 +6,10 @@ import { PRICES } from '../src/shared/prices.js';
 import { t } from '../src/renderer/lib/i18n.js';
 import { durationText, estimateLine, liveEstimateText, withSetEffort } from '../src/renderer/lib/run-estimate.js';
 
-const api: Profile = { id: 'p', 이름: 'API', 종류: 'api', 모델: 'claude-opus-5-5' };
+const api: Profile = { id: 'p', 이름: 'API', 종류: 'api', 모델: 'opus' };
 const cli: Profile = { id: 'cli-default', 이름: 'Claude Code', 종류: 'cli' };
 const stats = {
-  'api|claude-opus-5-5|medium': { 장: 10, 초: 400, 토큰장: 10, 입력: 30000, 출력: 8000 }, // 장당 40초, 입력 3000·출력 800
+  'api|opus|medium': { 장: 10, 초: 400, 토큰장: 10, 입력: 30000, 출력: 8000 }, // 장당 40초, 입력 3000·출력 800
   'cli||medium': { 장: 4, 초: 180, 토큰장: 0, 입력: 0, 출력: 0 },                     // 장당 45초, 토큰 모름
 };
 
@@ -48,6 +48,6 @@ test('liveEstimateText: 첫 장이 끝나면 남은 시간과(API는) 다 했을
   now = 40000; m.add({ inputTokens: 3000, outputTokens: 800 });
   assert.equal(liveEstimateText(m, 5, null, 0), ' · 남은 시간 약 3분'); // 남은 4장 × 40초
   const spent = (3000 * 4 + 800 * 20) / 1e6;
-  assert.equal(liveEstimateText(m, 5, PRICES['claude-opus-5-5']!, spent), ' · 남은 시간 약 3분 · 다 하면 약 $0.14');
+  assert.equal(liveEstimateText(m, 5, PRICES.opus!, spent), ' · 남은 시간 약 3분 · 다 하면 약 $0.14');
   assert.equal(liveEstimateText(m, 1, null, 0), ''); // 다 끝난 뒤 '1분 이내'가 남지 않게
 });

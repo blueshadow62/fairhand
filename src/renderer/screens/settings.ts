@@ -232,7 +232,7 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
       modelCtl = modelInput;
     } else {
       const modelSel = el('select', { onchange: () => { p.모델 = modelSel.value as ModelId; void commit(); } },
-        ...MODELS.map(m => el('option', { value: m, selected: (p.모델 ?? DEFAULT_MODEL) === m }, m === 'claude-opus-5-5' ? t('settings.model.opus') : t('settings.model.sonnet'))));
+        ...MODELS.map(m => el('option', { value: m, selected: (p.모델 ?? DEFAULT_MODEL) === m }, m === 'opus' ? t('settings.model.opus') : t('settings.model.sonnet'))));
       modelCtl = modelSel;
     }
     const effortSel = el('select', { onchange: () => { p.노력 = effortSel.value as EffortLevel; void commit(); } },

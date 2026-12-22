@@ -17,19 +17,31 @@ export const IMG_SCHEME = 'geulnun-img';
 export const imageUrl = (폴더: string, page: number): string => `${IMG_SCHEME}://set/${encodeURIComponent(폴더)}/p${String(page).padStart(2, '0')}.jpg`;
 /** 저장할 때 만든 작은 그림(pages/thumbs/). 없는 세트(옛 세트·샘플)는 img.onerror에서 원본으로 */
 export const thumbUrl = (폴더: string, page: number): string => `${IMG_SCHEME}://set/${encodeURIComponent(폴더)}/thumbs/p${String(page).padStart(2, '0')}.jpg`;
-/** 전사에 쓸 모델과 노력 단계. 둘 다 low~max를 지원한다(Opus 5.5 기본 medium, Sonnet 5.5 기본 high). 글눈 기본은 Opus 5.5·medium(23장 비교에서 높음과 같은 정확도, 더 빠름) */
-export const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5'] as const;
+/**
+ * 전사에 쓸 Claude 모델과 노력 단계. 버전이 아니라 계열을 저장하고, 부를 때 그 계열의 최신 모델을 쓴다(cli는 Claude Code의 별칭, api는 모델 목록 조회).
+ * 둘 다 low~max를 지원한다. 글눈 기본은 Opus·medium(Opus 5.5로 23장 비교에서 높음과 같은 정확도, 더 빠름)
+ */
+export const MODELS = ['opus', 'sonnet'] as const;
 export type ModelId = typeof MODELS[number];
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type EffortLevel = typeof EFFORTS[number];
-export const DEFAULT_MODEL: ModelId = 'claude-opus-5-5';
+export const DEFAULT_MODEL: ModelId = 'opus';
 export const DEFAULT_EFFORT: EffortLevel = 'medium';
-/** Gemini API 모델(2026-11 Google 모델 목록 기준). 맨 앞이 기본. 이전 세대는 다른 모델로 넘겨지므로 목록에 두지 않는다 */
-export const GEMINI_MODELS = ['gemini-4-argon', 'gemini-3.8-flash'] as const;
+/** Gemini API 모델 계열. 맨 앞이 기본 */
+export const GEMINI_MODELS = ['argon', 'flash'] as const;
 export const DEFAULT_GEMINI_MODEL: string = GEMINI_MODELS[0];
-/** OpenAI API 모델(2026-11 OpenAI 모델 목록 기준, 둘 다 그림 입력·양식 강제·노력 low~max). 맨 앞이 기본(정확), 둘째는 비슷한 결과를 1/5 값에 */
-export const OPENAI_MODELS = ['gpt-6-astra', 'gpt-6.1-sol'] as const;
+/** OpenAI API 모델 계열(둘 다 그림 입력·양식 강제·노력 low~max). 맨 앞이 기본(정확), 둘째는 비슷한 결과를 1/5 값에 */
+export const OPENAI_MODELS = ['astra', 'sol'] as const;
 export const DEFAULT_OPENAI_MODEL: string = OPENAI_MODELS[0];
+/** 계열의 최신 모델을 조회하지 못했을 때 쓰는 id. 새 버전이 나오면 여기만 올린다 */
+export const FALLBACK_MODELS: Readonly<Record<string, string>> = {
+  opus: 'claude-opus-5-6', sonnet: 'claude-sonnet-5-6', haiku: 'claude-haiku-5-5', astra: 'gpt-6.3-astra', sol: 'gpt-6.2-sol', argon: 'gemini-4-argon', flash: 'gemini-3.8-flash',
+};
+/** 모델 이름의 계열. 버전을 적던 옛 설정(claude-opus-5-5 등)도 읽는다. 그 종류에서 고를 수 없는 모델과 codex(이름을 그대로 쓴다)는 undefined */
+export function modelFamily(종류: string, model: unknown): string | undefined {
+  const families: readonly string[] = 종류 === 'cli' || 종류 === 'api' ? MODELS : 종류 === 'gemini' ? GEMINI_MODELS : 종류 === 'openai' ? OPENAI_MODELS : [];
+  return typeof model === 'string' ? families.find(f => model.split('-').includes(f)) : undefined;
+}
 /** 종류: cli = Claude Code(구독), api = Anthropic API 키, codex = Codex(ChatGPT 구독), gemini = Gemini API 키, openai = OpenAI API 키.
  *  모델: cli·api는 MODELS, gemini는 GEMINI_MODELS, openai는 OPENAI_MODELS 중 하나, codex는 Codex 모델 이름(비우면 Codex 기본 모델).
  *  configDir: cli는 CLAUDE_CONFIG_DIR, codex는 CODEX_HOME. API 키(api·gemini·openai)는 설정이 아니라 비밀 저장소에 둔다 */

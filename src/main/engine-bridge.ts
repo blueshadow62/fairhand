@@ -10,7 +10,7 @@ import { parseTranscript, unjudgedUnits } from '../core/transcript.js';
 import { DataError, pageTag, type AnswerKey, type EssayFeedback, type MaskRect, type QtyUnit, type Student, type Transcript } from '../core/types.js';
 import { casesOnChangedAnswers, mapUnits, remapCases, remapRegions } from '../core/unit-map.js';
 import { planUnitResults, uncheckChanged, unitResultsRequest } from '../core/unit-results.js';
-import { ApiProvider, classifyApiError } from '../engine/api.js';
+import { ApiProvider, classifyApiError, latestClaude } from '../engine/api.js';
 import { CliProvider } from '../engine/cli.js';
 import { CODEX, CodexProvider, codexEnv, codexStatus, locateCodex } from '../engine/codex.js';
 import { childEnv } from '../engine/env.js';
@@ -154,7 +154,9 @@ export class EngineBridge {
     if (p?.종류 === 'openai') return testOpenAIKey(apiKey, p.모델);
     try {
       const Anthropic = (await import('@anthropic-ai/sdk')).default;
-      await new Anthropic({ apiKey }).messages.create({ model: 'claude-haiku-5-5', max_tokens: 16, messages: [{ role: 'user', content: 'pong' }] });
+      const client = new Anthropic({ apiKey });
+      // 가장 싼 계열로 한 번 불러 키와 결제를 함께 확인한다. 고정 버전이면 그 모델이 은퇴할 때 멀쩡한 키도 실패로 보인다
+      await client.messages.create({ model: await latestClaude(client, apiKey, 'haiku'), max_tokens: 16, messages: [{ role: 'user', content: 'pong' }] });
       return { ok: true, message: '연결됐습니다' };
     } catch (e) {
       const err = classifyApiError(e);

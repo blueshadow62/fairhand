@@ -18,12 +18,11 @@ export function sameAsKind(name: string, kind: string): boolean {
 /** 종류 이름의 화면 글 키. 왼쪽 아래 AI 표시와 채점 실행의 전사 칸이 같은 이름을 쓴다 */
 export const kindKey = (종류: Profile['종류']): `app.badge.${Profile['종류']}` => `app.badge.${종류}`;
 
-/** 짧은 모델 이름. Claude는 제품 이름(Opus 5.5)으로, 나머지는 모델 id 그대로. Codex에서 비우면 codexDefault(기본 모델) */
+/** 짧은 모델 이름. 버전은 부를 때 최신으로 정해지므로 계열 이름(Opus·Astra)만 적는다. Codex에서 비우면 codexDefault(기본 모델) */
 export function modelLabel(p: Pick<Profile, '종류' | '모델'>, codexDefault: string): string {
   if (p.종류 === 'codex') return p.모델 ?? codexDefault;
-  if (p.종류 === 'gemini') return p.모델 ?? DEFAULT_GEMINI_MODEL;
-  if (p.종류 === 'openai') return p.모델 ?? DEFAULT_OPENAI_MODEL;
-  return (p.모델 ?? DEFAULT_MODEL) === 'claude-sonnet-5-5' ? 'Sonnet 5.5' : 'Opus 5.5';
+  const family = p.모델 ?? (p.종류 === 'gemini' ? DEFAULT_GEMINI_MODEL : p.종류 === 'openai' ? DEFAULT_OPENAI_MODEL : DEFAULT_MODEL);
+  return family.charAt(0).toUpperCase() + family.slice(1);
 }
 
 /** 구독(Claude Code·Codex)은 요금제 사용량에서, 나머지(API 키)는 쓴 토큰만큼 청구된다 */

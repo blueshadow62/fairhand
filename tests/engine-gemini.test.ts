@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GEMINI_API, GeminiProvider, buildGeminiRequest, classifyGeminiHttp, classifyGeminiThrown, parseGeminiResponse, testGeminiKey, thinkingLevel, type FetchLike } from '../src/engine/gemini.js';
 import { EngineError, userFacingMessage, type StructuredRequest } from '../src/engine/provider.js';
-import { DEFAULT_GEMINI_MODEL } from '../src/shared/ipc.js';
+import { FALLBACK_MODELS } from '../src/shared/ipc.js';
 
 const REQ: StructuredRequest = { system: 'SYS', user: 'USER', imageJpegBase64: 'QUJD', images: ['REVG'], schema: { type: 'object', properties: { a: { type: ['integer', 'null'] } } }, effort: 'high' };
 const reply = (text: string, extra: Record<string, unknown> = {}) => ({
@@ -67,11 +67,11 @@ test('GeminiProvider: 키는 주소가 아닌 머리글로, 모델 주소로 보
   const { f, calls } = fakeFetch(200, reply('{"a":1}'));
   const r = await new GeminiProvider({ apiKey: 'AIzaTEST', fetch: f }).complete(REQ, new AbortController().signal);
   assert.deepEqual(r.output, { a: 1 });
-  assert.equal(calls[0]!.url, `${GEMINI_API}/models/${DEFAULT_GEMINI_MODEL}:generateContent`);
-  assert.ok(!calls[0]!.url.includes('AIzaTEST'));
-  assert.equal(calls[0]!.init.headers['x-goog-api-key'], 'AIzaTEST');
-  assert.equal(calls[0]!.init.method, 'POST');
-  assert.deepEqual(JSON.parse(calls[0]!.init.body!), buildGeminiRequest(REQ, DEFAULT_GEMINI_MODEL));
+  const post = calls.at(-1)!; // 앞에 모델 목록 조회가 있다
+  assert.equal(post.url, `${GEMINI_API}/models/${FALLBACK_MODELS.argon}:generateContent`);
+  for (const c of calls) { assert.ok(!c.url.includes('AIzaTEST')); assert.equal(c.init.headers['x-goog-api-key'], 'AIzaTEST'); }
+  assert.equal(post.init.method, 'POST');
+  assert.deepEqual(JSON.parse(post.init.body!), buildGeminiRequest(REQ, FALLBACK_MODELS.argon!));
   const other = fakeFetch(200, reply('{}'));
   await new GeminiProvider({ apiKey: 'k', model: 'gemini-3.8-flash', fetch: other.f }).complete(REQ, new AbortController().signal);
   assert.match(other.calls[0]!.url, /models\/gemini-3\.8-flash:generateContent$/);

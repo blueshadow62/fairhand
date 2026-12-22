@@ -12,7 +12,7 @@ import { userFacingMessage, type Effort } from '../src/engine/provider.js';
 import { DataError, type Transcript } from '../src/core/types.js';
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
-  engine: { type: 'string', default: 'cli' }, pages: { type: 'string' }, effort: { type: 'string', default: 'high' }, model: { type: 'string', default: 'claude-opus-5-5' },
+  engine: { type: 'string', default: 'cli' }, pages: { type: 'string' }, effort: { type: 'string', default: 'high' }, model: { type: 'string', default: 'opus' },
   out: { type: 'string' }, force: { type: 'boolean', default: false }, positions: { type: 'boolean', default: false }, concurrency: { type: 'string', default: '1' },
   rules: { type: 'string', default: TRANSCRIBE_RULES }, judge: { type: 'boolean', default: false }, source: { type: 'string' }, 'no-source': { type: 'boolean', default: false } } });
 const setDir = positionals[0];
@@ -20,7 +20,7 @@ const setDir = positionals[0];
 // --rules transcribe-v1: 비교 측정용으로 옛 한 번에 전사·판정. 기본(transcribe-v2)은 1단계 전사만 하고 정하지 못한 단위는 미채점으로 둔다
 // --source <txt>: 1단계에 줄 지문 파일(없으면 세트의 원본/지문.txt). 세트 폴더에 쓰지 않고 지문을 바꿔 잴 때. --no-source: 지문 없이(비교용)
 // --judge: 전사하지 않고, 이미 전사한 장(--out 폴더, 없으면 세트의 transcripts)의 미채점 단위를 2단계(judge-v1)로 채점해 같은 곳에 쓴다
-if (!setDir) { console.error('사용법: npm run transcribe -- "<세트 폴더>" --engine cli|api [--pages 1-3,7] [--effort high] [--model claude-opus-5-5|claude-sonnet-5-5] [--out <폴더>] [--force] [--positions] [--concurrency 3] [--rules transcribe-v1|transcribe-v2] [--source <지문.txt>] [--no-source] [--judge]'); process.exit(2); }
+if (!setDir) { console.error('사용법: npm run transcribe -- "<세트 폴더>" --engine cli|api [--pages 1-3,7] [--effort high] [--model opus|sonnet|<버전까지 적은 모델 id>] [--out <폴더>] [--force] [--positions] [--concurrency 3] [--rules transcribe-v1|transcribe-v2] [--source <지문.txt>] [--no-source] [--judge]'); process.exit(2); }
 
 function parsePages(spec: string | undefined, all: number[]): number[] {
   if (!spec) return all;

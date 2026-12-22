@@ -69,7 +69,7 @@ test('parseSettings: Gemini 프로필은 목록의 모델만, 실행 파일·로
   const s = parseSettings({ 프로필: [
     { id: 'g', 이름: 'Gemini', 종류: 'gemini', 모델: 'gemini-3.8-flash', 노력: 'low', cliPath: 'C:\\x\\a.exe', configDir: 'C:\\x' },
     { id: 'h', 이름: 'Gemini2', 종류: 'gemini', 모델: 'gemini-2.5-pro' }] });
-  assert.deepEqual(s.프로필.find(p => p.id === 'g'), { id: 'g', 이름: 'Gemini', 종류: 'gemini', 모델: 'gemini-3.8-flash', 노력: 'low' });
+  assert.deepEqual(s.프로필.find(p => p.id === 'g'), { id: 'g', 이름: 'Gemini', 종류: 'gemini', 모델: 'flash', 노력: 'low' });
   assert.equal(s.프로필.find(p => p.id === 'h')!.모델, undefined);
 });
 
@@ -77,7 +77,7 @@ test('parseSettings: OpenAI 프로필은 목록의 모델만, 실행 파일·로
   const s = parseSettings({ 프로필: [
     { id: 'o', 이름: 'GPT', 종류: 'openai', 모델: 'gpt-6.1-sol', 노력: 'max', cliPath: 'C:\\x\\a.exe', configDir: 'C:\\x' },
     { id: 'p', 이름: 'GPT2', 종류: 'openai', 모델: 'gpt-4o' }] }, 'win32');
-  assert.deepEqual(s.프로필.find(p => p.id === 'o'), { id: 'o', 이름: 'GPT', 종류: 'openai', 모델: 'gpt-6.1-sol', 노력: 'max' });
+  assert.deepEqual(s.프로필.find(p => p.id === 'o'), { id: 'o', 이름: 'GPT', 종류: 'openai', 모델: 'sol', 노력: 'max' });
   assert.equal(s.프로필.find(p => p.id === 'p')!.모델, undefined); // 목록 밖 모델은 버리고 기본 모델을 쓴다
 });
 
@@ -104,7 +104,7 @@ test('SettingsStore: 없으면 기본값, 저장은 원자적이고 다시 읽�
 test('parseSettings: 전사기록은 0 이상의 유한한 수 다섯 개인 항목만 두고, 없거나 다 틀리면 칸을 두지 않는다. 다른 칸 저장에도 그대로', () => {
   const ok = { 장: 3, 초: 120.5, 토큰장: 3, 입력: 9000, 출력: 2400 };
   const s = parseSettings({ 전사기록: { 'api|claude-opus-5-5|medium': ok, 'cli||medium': { ...ok, 초: -1 }, x: { ...ok, 장: '3' }, '': ok, y: null, z: { ...ok, 출력: Infinity } } });
-  assert.deepEqual(s.전사기록, { 'api|claude-opus-5-5|medium': ok });
+  assert.deepEqual(s.전사기록, { 'api|opus|medium': ok }); // 옛 열쇠의 고정 버전은 계열로 옮겨 예상 기록을 잇는다
   assert.equal('전사기록' in parseSettings({ 전사기록: { a: { 장: Number.NaN } } }), false);
   assert.equal('전사기록' in parseSettings({}), false);
   assert.deepEqual(applyPatch(s, { 언어: 'en' }).전사기록, s.전사기록);
@@ -113,8 +113,15 @@ test('parseSettings: 전사기록은 0 이상의 유한한 수 다섯 개인 항
 test('parseSettings: 프로필의 모델·노력은 허용 값만 남는다', () => {
   const s = parseSettings({ 프로필: [{ id: 'a', 이름: 'A', 종류: 'cli', 모델: 'claude-sonnet-5-5', 노력: 'low' }, { id: 'b', 이름: 'B', 종류: 'api', 모델: 'gpt', 노력: '최대' }] });
   const a = s.프로필.find(p => p.id === 'a')!, b = s.프로필.find(p => p.id === 'b')!;
-  assert.equal(a.모델, 'claude-sonnet-5-5'); assert.equal(a.노력, 'low');
+  assert.equal(a.모델, 'sonnet'); assert.equal(a.노력, 'low');
   assert.equal(b.모델, undefined); assert.equal(b.노력, undefined);
+});
+
+test('parseSettings: 옛 설정의 고정 버전 모델은 계열로 옮기고, 새 값은 다시 읽어도 그대로', () => {
+  const s = parseSettings({ 프로필: [{ id: 'a', 이름: 'A', 종류: 'cli', 모델: 'claude-opus-5-5' }, { id: 'b', 이름: 'B', 종류: 'openai', 모델: 'gpt-6-astra' }, { id: 'c', 이름: 'C', 종류: 'gemini', 모델: 'gemini-4-argon' }] });
+  const models = (x: typeof s) => ['a', 'b', 'c'].map(id => x.프로필.find(p => p.id === id)!.모델);
+  assert.deepEqual(models(s), ['opus', 'astra', 'argon']);
+  assert.deepEqual(models(parseSettings(s)), ['opus', 'astra', 'argon']);
 });
 
 test('parseSettings: 경로는 절대 경로만, CLI 파일은 exe·cmd만 남는다', () => {

@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { addRun, emptyStat, estimateRun, projectRemaining, runMeter, STAT_PAGES, statKey } from '../src/shared/estimate.js';
 import { PRICES } from '../src/shared/prices.js';
 
-const OPUS = PRICES['claude-opus-5-5']!; // 백만 토큰당 입력 $4, 출력 $20
+const OPUS = PRICES.opus!; // 백만 토큰당 입력 $4, 출력 $20
 const stat10 = { 장: 10, 초: 400, 토큰장: 10, 입력: 30000, 출력: 8000 }; // 장당 40초, 입력 3000·출력 800
 
 test('statKey: 종류·모델·노력. 모델이 비면 빈 칸, 노력이 비면 전사 기본값(medium)', () => {
-  assert.equal(statKey({ 종류: 'api', 모델: 'claude-opus-5-5', 노력: 'high' }), 'api|claude-opus-5-5|high');
+  assert.equal(statKey({ 종류: 'api', 모델: 'opus', 노력: 'high' }), 'api|opus|high');
   assert.equal(statKey({ 종류: 'cli' }), 'cli||medium');
 });
 

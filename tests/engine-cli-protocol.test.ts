@@ -16,7 +16,7 @@ test('launchArgs: 고정 플래그, 모델, effort, 스키마', () => {
   assert.deepEqual(a.slice(0, 2), ['-p', '--input-format']);
   for (const f of ['--output-format', '--tools', '--restricted', '--strict-mcp-config', '--setting-sources', '--disable-slash-commands', '--no-session-persistence', '--model', '--effort', '--json-schema']) assert.ok(a.includes(f), f);
   assert.ok(!a.includes('--bare'));
-  assert.equal(a[a.indexOf('--model') + 1], 'claude-opus-5-5');
+  assert.equal(a[a.indexOf('--model') + 1], 'opus');
   assert.equal(a[a.indexOf('--effort') + 1], 'high');
   assert.equal(a[a.indexOf('--tools') + 1], '');
   assert.deepEqual(JSON.parse(a[a.indexOf('--json-schema') + 1]!), schema);
@@ -109,8 +109,8 @@ test('userLine: 그림 여러 장은 순서대로 image 블록', () => {
   assert.equal(u.message.content[1].source.data, 'B');
 });
 
-test('launchArgs: 모델을 바꿀 수 있고 기본은 Opus 5.5', () => {
-  const a = launchArgs({ type: 'object' }, 'low', 'claude-sonnet-5-5');
-  assert.equal(a[a.indexOf('--model') + 1], 'claude-sonnet-5-5'); assert.equal(a[a.indexOf('--effort') + 1], 'low');
-  assert.equal(launchArgs({ type: 'object' }, 'high')[launchArgs({ type: 'object' }, 'high').indexOf('--model') + 1], 'claude-opus-5-5');
+test('launchArgs: 모델을 바꿀 수 있고 기본은 최신 Opus를 부르는 별칭', () => {
+  const a = launchArgs({ type: 'object' }, 'low', 'sonnet');
+  assert.equal(a[a.indexOf('--model') + 1], 'sonnet'); assert.equal(a[a.indexOf('--effort') + 1], 'low');
+  assert.equal(launchArgs({ type: 'object' }, 'high')[launchArgs({ type: 'object' }, 'high').indexOf('--model') + 1], 'opus');
 });
