@@ -35,12 +35,12 @@ export function rowsToKey(meta: KeyMeta, rows: UnitRow[], 확인?: AnswerKey['�
   for (const r of rows) {
     if (r.유형 === '응답형') { 정성.push({ id: `E${정성.length + 1}`, 문항: r.문항, 설명: r.설명.trim(), ...points(r) }); continue; }
     if (r.유형 === '요소형') {
-      list(r.요소, /\r?\n/).forEach((정답, i) => 정량.push({ id: nextId(r.문항), 문항: r.문항, 설명: `요소 ${i + 1}`, 정답, 유형: '요소형', ...points(r) }));
+      list(r.요소, /\r?\n/).forEach((정답, i) => 정량.push({ id: nextId(r.문항), 문항: r.문항, 설명: t('name.element', { n: i + 1 }), 정답, 유형: '요소형', ...points(r) }));
       continue;
     }
     if (r.유형 === '논술형') { // 한 편의 글에서 찾을 요소마다 단위 하나(인용 먼저, 그다음 용어)
-      list(r.요소, /\r?\n/).forEach((정답, i) => 정량.push({ id: nextId(r.문항), 문항: r.문항, 설명: `인용 ${i + 1}`, 정답, 유형: '논술형', 종류: '인용', ...points(r) }));
-      terms(r.핵심).forEach(({ 정답, 허용 }, i) => 정량.push({ id: nextId(r.문항), 문항: r.문항, 설명: `용어 ${i + 1}`, 정답, ...(허용.length ? { 허용 } : {}), 유형: '논술형', 종류: '용어', ...pointsOf(r.용어배점) }));
+      list(r.요소, /\r?\n/).forEach((정답, i) => 정량.push({ id: nextId(r.문항), 문항: r.문항, 설명: t('name.quote', { n: i + 1 }), 정답, 유형: '논술형', 종류: '인용', ...points(r) }));
+      terms(r.핵심).forEach(({ 정답, 허용 }, i) => 정량.push({ id: nextId(r.문항), 문항: r.문항, 설명: t('name.term', { n: i + 1 }), 정답, ...(허용.length ? { 허용 } : {}), 유형: '논술형', 종류: '용어', ...pointsOf(r.용어배점) }));
       continue;
     }
     const u: QtyUnit = { id: nextId(r.문항), 문항: r.문항, 설명: r.설명.trim(), 정답: r.정답.trim() };
@@ -54,7 +54,7 @@ export function rowsToKey(meta: KeyMeta, rows: UnitRow[], 확인?: AnswerKey['�
   }
   const 대상: AnswerKey['대상'] = { 학년: meta.학년, 반: [...meta.반] };
   if (Object.keys(meta.인원).length) 대상.인원 = { ...meta.인원 };
-  const key: AnswerKey = { 세트: `${meta.학기} ${meta.학년}학년 ${meta.글}`, 글: meta.글.trim(), 학기: meta.학기.trim(), 대상, 정량, 정성 };
+  const key: AnswerKey = { 세트: `${meta.학기} ${t('key.gradeN', { n: meta.학년 })} ${meta.글}`, 글: meta.글.trim(), 학기: meta.학기.trim(), 대상, 정량, 정성 };
   if (확인) key.확인 = 확인;
   // 기본값과 같으면 쓰지 않는다(정답표를 짧게, 옛 정답표와 같은 모양으로)
   const r = { ...DEFAULT_RULES, ...(meta.채점규칙 ?? {}) };

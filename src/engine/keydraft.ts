@@ -1,4 +1,5 @@
 import type { QtyUnit, QualUnit } from '../core/types.js';
+import { languageDirective } from './output-language.js';
 import { EngineError, withRetry, type Effort, type StructuredProvider, type StructuredRequest } from './provider.js';
 import { loadRules, type Rules } from './rules.js';
 
@@ -33,7 +34,7 @@ export function keyDraftRequest(input: KeyDraftInput, rules: Rules): StructuredR
   const 지문 = [input.지문?.trim() ?? '', s ? `(첨부 그림 ${q + 1}~${q + s}장이 지문이다)` : ''].filter(Boolean).join('\n');
   const user = ['# 글', input.글, '', '# 문항지', 문제 || '(문항지 없음)', '', '# 지문', 지문 || '(지문 없음: 답은 추정이며 cautions에 적는다)'].join('\n');
   const images = [...(input.문제그림 ?? []), ...(input.지문그림 ?? [])];
-  return { system: rules.본문.trimEnd(), user, ...(images.length ? { images } : {}), schema: keyDraftSchema(), effort: input.effort ?? 'high' };
+  return { system: rules.본문.trimEnd() + languageDirective(), user, ...(images.length ? { images } : {}), schema: keyDraftSchema(), effort: input.effort ?? 'high' };
 }
 
 export function keyReviseRequest(input: KeyReviseInput, rules: Rules): StructuredRequest {

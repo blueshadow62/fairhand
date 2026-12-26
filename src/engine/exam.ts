@@ -2,6 +2,7 @@ import { difficulties, itemTypes, stimulusTypes, parseExamDoc, type ExamDoc, typ
 import { itemPoints } from '../core/exam-check.js';
 import { formatKDot } from '../core/kdot.js';
 import { DataError } from '../core/types.js';
+import { languageDirective } from './output-language.js';
 import { EngineError, withRetry, type Effort, type StructuredProvider, type StructuredRequest } from './provider.js';
 import { EXAM_AUDIT_RULES, EXAM_ITEMS_RULES, EXAM_RUBRIC_RULES, EXAM_STIMULUS_RULES, EXAM_VARIANT_RULES, loadRules } from './rules.js';
 
@@ -88,7 +89,7 @@ function makeStage<T extends { checks: string[] }>(
       '# K-DOT 1~5 사고수준 표',
       formatKDot(),
       ...(revise ? ['', '앞선지시는 이미 반영했다. 이번 지시만 적용해 이 단계 전체를 다시 내고, 무엇을 바꿨는지 checks 첫 줄에 한 문장으로 적는다.'] : []),
-    ].join('\n');
+    ].join('\n') + languageDirective();
     const baseUser = JSON.stringify({
       원안, 출제조건, ...(참고?.trim() ? { 참고: 참고.trim() } : {}), ...(모드 ? { 모드 } : {}),
       ...(revise ? { 앞선지시: 앞선지시?.slice(-5), 지시: 지시!.trim() } : {}),
@@ -213,7 +214,7 @@ export async function auditExam(provider: StructuredProvider, doc: ExamDoc, sign
   const rules = await loadRules(EXAM_AUDIT_RULES);
   const baseUser = JSON.stringify({ 원안: doc });
   let req: StructuredRequest = {
-    system: [rules.본문.trimEnd(), '', '# K-DOT 1~5 사고수준 표', formatKDot()].join('\n'),
+    system: [rules.본문.trimEnd(), '', '# K-DOT 1~5 사고수준 표', formatKDot()].join('\n') + languageDirective(),
     user: baseUser,
     schema: auditField.schema,
     effort,
@@ -261,7 +262,7 @@ export async function variantExam(provider: StructuredProvider, input: ExamVaria
     ...(input.대상문항?.length ? { 대상문항: input.대상문항 } : {}),
   });
   let req: StructuredRequest = {
-    system: [rules.본문.trimEnd(), '', '# K-DOT 1~5 사고수준 표', formatKDot()].join('\n'),
+    system: [rules.본문.trimEnd(), '', '# K-DOT 1~5 사고수준 표', formatKDot()].join('\n') + languageDirective(),
     user: baseUser,
     schema: variantField.schema,
     effort: input.effort ?? 'high',

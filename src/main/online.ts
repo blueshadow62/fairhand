@@ -7,6 +7,7 @@ import {
 } from '../core/online-import.js';
 import { listPages, loadSet, readSourceText, saveTranscript } from '../core/setio.js';
 import { DataError, type Student } from '../core/types.js';
+import { errorText, noteText } from '../shared/messages.js';
 import { readExamDoc } from './exam.js';
 import { rebuildResult } from './results.js';
 
@@ -86,8 +87,8 @@ export async function commitOnlineImport(
   for (const t of r.transcripts) await saveTranscript(setDir, t);
   try {
     const { 엑셀 } = await rebuildResult(setDir, opts.roster ?? null, { version: opts.version });
-    return { 추가: r.transcripts.length, 건너뜀: r.skipped, 경고: r.warnings, 엑셀 };
+    return { 추가: r.transcripts.length, 건너뜀: r.skipped, 경고: r.warnings.map(w => noteText(w)), 엑셀 };
   } catch (e) {
-    return { 추가: r.transcripts.length, 건너뜀: r.skipped, 경고: r.warnings, 엑셀오류: e instanceof Error ? e.message : String(e) };
+    return { 추가: r.transcripts.length, 건너뜀: r.skipped, 경고: r.warnings.map(w => noteText(w)), 엑셀오류: errorText(e) };
   }
 }

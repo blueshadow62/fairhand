@@ -1,9 +1,10 @@
+import { language } from '../shared/i18n.js';
+import { label as shown, tx, type TextKey } from '../shared/text.js';
 import type { CriteriaBlock, CriteriaColumn, CriteriaDoc, CriteriaFormat, CriteriaLang } from './criteria.js';
 import { examToKey, type ExamDoc, type ExamItem } from './exam.js';
 import { itemPoints } from './exam-check.js';
 import { fullScore, unitPoints } from './key.js';
-import { KDOT } from './kdot.js';
-import { dateTag, safeName } from './names.js';
+import { dateTag, gradeTag, safeName } from './names.js';
 
 /** combined: 통합형(문항+답란), split: 분리형(앞쪽 문항지 + 새 쪽 답안지), teacher: 교사용 출제 원안·채점 기준표 */
 export type ExamExportKind = 'combined' | 'split' | 'teacher';
@@ -51,26 +52,19 @@ function answerLines(q: ExamItem): number {
 }
 
 function studentIdTable(이름칸: boolean, lang: CriteriaLang): CriteriaBlock {
-  if (lang === 'en') {
-    const c = 이름칸
-      ? cols([['Grade', 1, 'center'], ['Class', 1, 'center'], ['No.', 1, 'center'], ['Name', 2, 'center']])
-      : cols([['Grade', 1, 'center'], ['Class', 1, 'center'], ['No.', 1, 'center']]);
-    return { kind: 'table', columns: c, rows: [c.map(() => ' ')] };
-  }
-  const c = 이름칸
-    ? cols([['학년', 1, 'center'], ['반', 1, 'center'], ['번호', 1, 'center'], ['이름', 2, 'center']])
-    : cols([['학년', 1, 'center'], ['반', 1, 'center'], ['번호', 1, 'center']]);
+  const names: TextKey[] = ['review.grade', 'review.class', 'review.number', ...(이름칸 ? ['review.name' as const] : [])];
+  const c = cols(names.map(k => [tx(lang, k), k === 'review.name' ? 2 : 1, 'center']));
   return { kind: 'table', columns: c, rows: [c.map(() => ' ')] };
 }
 
 function answerBox(q: ExamItem, lang: CriteriaLang): CriteriaBlock {
   const lines = answerLines(q);
-  const label = lang === 'en' ? `Answer ${q.번호} (${itemPoints(q)} pt)` : `${q.번호}번 답안 (${itemPoints(q)}점)`;
+  const label = tx(lang, 'doc.answerBox', { n: q.번호, points: itemPoints(q) });
   const blank = Array.from({ length: lines }, () => ' ').join('\n');
   if (q.유형 === '빈칸형' && q.정량단위.length > 1) {
     return {
       kind: 'table',
-      columns: cols([[lang === 'en' ? 'Blank' : '칸', 1.4, 'center'], [label, 8.6, 'left']]),
+      columns: cols([[tx(lang, 'doc.blank'), 1.4, 'center'], [label, 8.6, 'left']]),
       rows: q.정량단위.map((u, i) => [`(${i + 1}) ${u.설명 ? clean(u.설명) : u.id}`, ' ']),
     };
   }
@@ -80,8 +74,8 @@ function answerBox(q: ExamItem, lang: CriteriaLang): CriteriaBlock {
 function stimulusBlocks(doc: ExamDoc, lang: CriteriaLang): CriteriaBlock[] {
   const blocks: CriteriaBlock[] = [];
   for (const s of doc.제시자료) {
-    const title = [lang === 'en' ? `[Passage ${s.번호}]` : `[제시자료 ${s.번호}]`, s.제목 ? clean(s.제목) : ''].filter(Boolean).join(' ');
-    const body = [clean(s.내용), s.출처 ? (lang === 'en' ? `Source: ${clean(s.출처)}` : `출처: ${clean(s.출처)}`) : ''].filter(Boolean).join('\n\n');
+    const title = [tx(lang, 'doc.passage', { n: s.번호 }), s.제목 ? clean(s.제목) : ''].filter(Boolean).join(' ');
+    const body = [clean(s.내용), s.출처 ? tx(lang, 'doc.source', { text: clean(s.출처) }) : ''].filter(Boolean).join('\n\n');
     blocks.push({ kind: 'table', columns: cols([[title, 1, 'left']]), rows: [[body]] });
   }
   return blocks;
@@ -89,13 +83,13 @@ function stimulusBlocks(doc: ExamDoc, lang: CriteriaLang): CriteriaBlock[] {
 
 function itemPromptBlocks(q: ExamItem, lang: CriteriaLang): CriteriaBlock[] {
   const pts = itemPoints(q);
-  const head = lang === 'en' ? `Question ${q.번호} (${pts} pt)` : `${q.번호}번 (${pts}점)`;
+  const head = tx(lang, 'doc.question', { n: q.번호, points: pts });
   const out: CriteriaBlock[] = [
     { kind: 'heading', text: head },
     { kind: 'note', text: clean(q.발문) },
   ];
   if (q.조건?.length) {
-    out.push({ kind: 'list', items: q.조건.map(c => (lang === 'en' ? `Condition: ${clean(c)}` : `조건: ${clean(c)}`)) });
+    out.push({ kind: 'list', items: q.조건.map(c => tx(lang, 'doc.condition', { text: clean(c) })) });
   }
   return out;
 }
@@ -105,13 +99,15 @@ export function buildExamDoc(doc: ExamDoc, o: Pick<ExamExportOptions, '종류' |
   const { items, suffix } = activeItems(doc, o.변형);
   const viewDoc: ExamDoc = { ...doc, 문항: items };
   const total = fullScore(examToKey(viewDoc));
-  const en = lang === 'en';
+  const L = (key: TextKey, vars?: Record<string, string | number>): string => tx(lang, key, vars);
+  const title = `${clean(doc.제목)}${suffix}`;
+  const kdot = (q: ExamItem): string => `K-DOT ${q.kdot} (${L(`kdot.${q.kdot}.skill`)})`;
   const 반 = [...doc.대상.반].sort((a, b) => a - b).join('·');
   const 머리: [string, string][] = [
-    [en ? 'Term' : '학기', clean(doc.학기)],
-    [en ? 'Target' : '대상', en ? `Grade ${doc.대상.학년}, class ${반}` : `${doc.대상.학년}학년 ${반}반`],
-    ...(doc.교과단원 ? [[en ? 'Subject' : '교과·단원', clean(doc.교과단원)] as [string, string]] : []),
-    [en ? 'Full score' : '만점', en ? `${total} pt` : `${total}점`],
+    [L('xl.semester'), clean(doc.학기)],
+    [L('doc.target'), L('doc.targetValue', { grade: doc.대상.학년, classes: 반 })],
+    ...(doc.교과단원 ? [[L('doc.subject'), clean(doc.교과단원)] as [string, string]] : []),
+    [L('doc.full'), L('doc.points', { n: total })],
   ];
   const blocks: CriteriaBlock[] = [];
 
@@ -126,46 +122,46 @@ export function buildExamDoc(doc: ExamDoc, o: Pick<ExamExportOptions, '종류' |
     blocks.push(...stimulusBlocks(doc, lang));
     for (const q of items) blocks.push(...itemPromptBlocks(q, lang));
     blocks.push({ kind: 'pageBreak' });
-    blocks.push({ kind: 'heading', text: en ? `${clean(doc.제목)}${suffix} — Answer Sheet` : `${clean(doc.제목)}${suffix} — 학생 답안지` });
+    blocks.push({ kind: 'heading', text: L('doc.answerSheet', { title }) });
     blocks.push(studentIdTable(o.이름칸, lang));
     for (const q of items) blocks.push(answerBox(q, lang));
   } else {
     // 교사용 출제 원안·채점 기준표
     if (doc.성취기준.length) {
-      blocks.push({ kind: 'heading', text: en ? 'Achievement standards' : '성취기준' });
+      blocks.push({ kind: 'heading', text: L('doc.standards') });
       blocks.push({ kind: 'list', items: doc.성취기준.map(clean) });
     }
     if (doc.평가요소.length) {
-      blocks.push({ kind: 'heading', text: en ? 'Assessment elements' : '평가요소' });
+      blocks.push({ kind: 'heading', text: L('doc.elements') });
       blocks.push({ kind: 'list', items: doc.평가요소.map(clean) });
     }
-    blocks.push({ kind: 'heading', text: en ? 'Item blueprint (K-DOT distribution)' : '문항 설계표 (K-DOT 분포)' });
+    blocks.push({ kind: 'heading', text: L('doc.blueprint') });
     blocks.push({
       kind: 'table',
       columns: cols([
-        [en ? 'Q' : '문항', 0.8, 'center'],
-        [en ? 'Type' : '유형', 1.3, 'center'],
+        [L('key.col.question'), 0.8, 'center'],
+        [L('key.col.type'), 1.3, 'center'],
         ['K-DOT', 2.2, 'left'],
-        [en ? 'Difficulty' : '난이도', 1, 'center'],
-        [en ? 'Points' : '배점', 0.9, 'center'],
-        [en ? 'Intent' : '출제 의도', 3.8, 'left'],
+        [L('doc.difficulty'), 1, 'center'],
+        [L('key.col.points'), 0.9, 'center'],
+        [L('doc.intent'), 3.8, 'left'],
       ]),
       rows: items.map(q => [
-        String(q.번호), q.유형, `K-DOT ${q.kdot} (${KDOT[q.kdot].사고기능})`,
-        q.난이도, String(itemPoints(q)), clean(q.출제의도 ?? ''),
+        String(q.번호), shown(lang, 'unit', q.유형), kdot(q),
+        shown(lang, 'diff', q.난이도), String(itemPoints(q)), clean(q.출제의도 ?? ''),
       ]),
     });
     if (doc.제시자료.length) {
-      blocks.push({ kind: 'heading', text: en ? 'Passages' : '제시자료' });
+      blocks.push({ kind: 'heading', text: L('doc.passages') });
       blocks.push(...stimulusBlocks(doc, lang));
     }
     for (const q of items) {
       blocks.push(...itemPromptBlocks(q, lang));
       const metaLine = [
-        `K-DOT ${q.kdot} (${KDOT[q.kdot].사고기능})`,
-        `${en ? 'Difficulty' : '난이도'}: ${q.난이도}`,
-        q.성취기준 ? `${en ? 'Standard' : '성취기준'}: ${clean(q.성취기준)}` : '',
-        q.출제의도 ? `${en ? 'Intent' : '출제 의도'}: ${clean(q.출제의도)}` : '',
+        kdot(q),
+        L('doc.difficultyValue', { text: shown(lang, 'diff', q.난이도) }),
+        q.성취기준 ? L('doc.standard', { text: clean(q.성취기준) }) : '',
+        q.출제의도 ? L('doc.intentValue', { text: clean(q.출제의도) }) : '',
       ].filter(Boolean).join(' · ');
       blocks.push({ kind: 'note', text: metaLine });
       if (q.정량단위.length) {
@@ -173,17 +169,17 @@ export function buildExamDoc(doc: ExamDoc, o: Pick<ExamExportOptions, '종류' |
           kind: 'table',
           columns: cols([
             ['id', 0.9, 'center'],
-            [en ? 'Element' : '채점 요소', 2.4, 'left'],
-            [en ? 'Key' : '정답', 2.5, 'left'],
-            [en ? 'Allowed / Keywords' : '허용 답 / 핵심어', 2.4, 'left'],
-            [en ? 'Pts' : '배점', 0.8, 'center'],
+            [L('doc.scoringElement'), 2.4, 'left'],
+            [L('doc.answer'), 2.5, 'left'],
+            [L('doc.allowKeywords'), 2.4, 'left'],
+            [L('key.col.points'), 0.8, 'center'],
           ]),
           rows: q.정량단위.map(u => [
             u.id,
-            u.종류 ? `[${u.종류}] ${clean(u.설명)}` : clean(u.설명),
+            u.종류 ? `[${L(u.종류 === '인용' ? 'doc.quote' : 'doc.term')}] ${clean(u.설명)}` : clean(u.설명),
             clean(u.정답),
-            [u.허용?.length ? `${en ? 'Allow' : '허용'}: ${u.허용.map(clean).join(', ')}` : '',
-              u.핵심?.length ? `${en ? 'Keywords' : '핵심'}: ${u.핵심.map(clean).join(', ')}` : ''].filter(Boolean).join('\n'),
+            [u.허용?.length ? L('doc.allowValue', { text: u.허용.map(clean).join(', ') }) : '',
+              u.핵심?.length ? L('doc.keywordsValue', { text: u.핵심.map(clean).join(', ') }) : ''].filter(Boolean).join('\n'),
             String(unitPoints(u)),
           ]),
         });
@@ -191,7 +187,7 @@ export function buildExamDoc(doc: ExamDoc, o: Pick<ExamExportOptions, '종류' |
       if (q.정성단위.length) {
         blocks.push({
           kind: 'table',
-          columns: cols([['id', 1.2, 'center'], [en ? 'Response element' : '응답형 요소', 7.8, 'left'], [en ? 'Pts' : '배점', 1, 'center']]),
+          columns: cols([['id', 1.2, 'center'], [L('doc.responseElement'), 7.8, 'left'], [L('key.col.points'), 1, 'center']]),
           rows: q.정성단위.map(u => [u.id, clean(u.설명), String(unitPoints(u))]),
         });
       }
@@ -199,34 +195,32 @@ export function buildExamDoc(doc: ExamDoc, o: Pick<ExamExportOptions, '종류' |
         blocks.push({
           kind: 'table',
           columns: cols([
-            [en ? 'Level' : '수준', 0.9, 'center'],
-            [en ? 'Score' : '점수', 0.9, 'center'],
-            [en ? 'Sample answer' : '점수별 예시답안', 4.6, 'left'],
-            [en ? 'Rationale' : '채점 해설', 3.6, 'left'],
+            [L('doc.level'), 0.9, 'center'],
+            [L('doc.score'), 0.9, 'center'],
+            [L('doc.sampleAnswer'), 4.6, 'left'],
+            [L('doc.rationale'), 3.6, 'left'],
           ]),
-          rows: q.예시답안.map(a => [a.수준, String(a.점수), clean(a.답안), clean(a.해설)]),
+          rows: q.예시답안.map(a => [shown(lang, 'diff', a.수준), String(a.점수), clean(a.답안), clean(a.해설)]),
         });
       }
       if (q.예상오답?.length) {
-        blocks.push({ kind: 'list', items: q.예상오답.map(m => `${en ? 'Expected mistake' : '예상 오답'}: ${clean(m)}`) });
+        blocks.push({ kind: 'list', items: q.예상오답.map(m => L('doc.mistake', { text: clean(m) })) });
       }
     }
   }
 
-  const tagTitle = o.종류 === 'teacher' ? (en ? 'Teacher Blueprint' : '교사용 출제 원안')
-    : o.종류 === 'split' ? (en ? 'Question & Answer Sheets' : '문항지·답안지')
-      : (en ? 'Exam Sheet' : '문항지·답안지');
   return {
     lang,
-    제목: `${clean(doc.제목)}${suffix} — ${tagTitle}`,
+    제목: L(o.종류 === 'teacher' ? 'doc.titleTeacher' : o.종류 === 'split' ? 'doc.titleSplit' : 'doc.titleCombined', { title }),
     머리,
     blocks,
-    끝: en ? `Made on ${dateTag(now)} · Made with Geulnun` : `만든 날: ${dateTag(now)} · 글눈으로 만듦`,
+    끝: L('doc.made', { date: dateTag(now) }),
   };
 }
 
 export function examExportFileName(doc: ExamDoc, o: Pick<ExamExportOptions, '형식' | '종류' | '변형'>): string {
-  const kind = o.종류 === 'teacher' ? '교사용원안' : o.종류 === 'split' ? '문항지_답안지분리' : '문항지_답안지';
+  const lang = language();
+  const kind = tx(lang, o.종류 === 'teacher' ? 'fn.examTeacher' : o.종류 === 'split' ? 'fn.examSplit' : 'fn.exam');
   const ver = o.변형 ? `_${o.변형}` : '';
-  return safeName(`${doc.학기}_${doc.대상.학년}학년_${doc.제목}${ver}_${kind}.${o.형식}`);
+  return safeName(`${doc.학기}_${gradeTag(doc.대상.학년)}_${doc.제목}${ver}_${kind}.${o.형식}`);
 }

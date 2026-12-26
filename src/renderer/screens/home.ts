@@ -2,7 +2,7 @@ import type { SetInfo } from '../../shared/ipc.js';
 import type { Ctx, Tab } from '../app.js';
 import { api } from '../lib/api.js';
 import { clear, el } from '../lib/el.js';
-import { t } from '../lib/i18n.js';
+import { language, t } from '../lib/i18n.js';
 import { makeGuard } from '../lib/screen-utils.js';
 import { sameAsKind } from '../lib/badge.js';
 import { cliReady, guideVisible, keyReady } from '../lib/first-run.js';
@@ -21,6 +21,9 @@ interface AiState { line: string; detail: string; ready: boolean | null }
 
 /** 다음 할 일 단추가 갈 화면(엑셀은 화면 대신 파일을 연다) */
 const NEXT_TAB: Record<Exclude<NextStep, 'excel'>, Tab> = { key: 'key', upload: 'run', transcribe: 'run', review: 'review' };
+
+/** 샘플의 지문·답안은 한국어뿐이라 다른 언어로 쓰는 사람에게 미리 알린다 */
+const sampleNote = (): HTMLElement | null => (language() === 'ko' ? null : el('div', { class: 'muted' }, t('sample.note')));
 
 function stageText(x: Stage): string {
   switch (x.id) {
@@ -140,7 +143,7 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
           ...(done[1] ? [] : [el('div', { class: 'muted' }, t('home.guide.aiHelp')),
             el('div', { class: 'row' }, el('button', { class: now === 1 ? 'primary' : '', onclick: () => { goTo('settings'); showSettingsTab('ai'); } }, t('home.guide.aiSettings')))])),
         step(2, t('home.guide.tour'), ...(done[2] ? [el('div', { class: 'muted' }, t('home.guide.tourDone'))] : [
-          el('div', { class: 'muted' }, t('home.sampleHelp')),
+          el('div', { class: 'muted' }, t('home.sampleHelp')), sampleNote(),
           el('div', { class: 'row' }, tourBtn, s.학기폴더 ? null : el('span', { class: 'muted' }, t('home.guide.tourNeedsSemester')))]))));
   }
 
@@ -188,10 +191,10 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
       if (guideOn()) return; // 처음 실행 안내의 3단계에 같은 단추가 있다
       setsList.append(
         el('div', { class: 'row' }, el('button', { onclick: async () => {
-          try { const { 폴더 } = await api.createSampleSet(); await store.refreshSets(); showInfo(t('home.sampleAdded', { name: 폴더 })); }
+          try { const { 폴더 } = await api.createSampleSet(); await store.refreshSets(); showInfo([t('home.sampleAdded', { name: 폴더 }), ...(language() === 'ko' ? [] : [t('sample.note')])].join('\n')); }
           catch (e) { showError((e as Error).message); }
         } }, t('home.sample'))),
-        el('div', { class: 'muted' }, t('home.sampleHelp')));
+        el('div', { class: 'muted' }, t('home.sampleHelp')), ...[sampleNote()].filter(x => x !== null));
       return;
     }
     setsList.append(el('div', { class: 'home-sets' }, ...sets.map(setRow)));

@@ -8,6 +8,7 @@ import { rowsToTranscripts, type OnlineSubmission } from '../core/online-import.
 import { qrDataUrl } from '../core/qr.js';
 import { listPages, loadSet, readSourceText, saveTranscript } from '../core/setio.js';
 import { DataError, type AnswerKey, type Student } from '../core/types.js';
+import { localizeMessage } from '../shared/messages.js';
 import { readExamDoc } from './exam.js';
 import { rebuildResult } from './results.js';
 
@@ -103,7 +104,9 @@ export function listLocalIps(): string[] {
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
-  const data = Buffer.from(JSON.stringify(body), 'utf8');
+  // 오류 글은 소스에 한국어로 적고, 학생에게 보낼 때 교사가 고른 언어로 바꾼다
+  const { error } = body as { error?: string };
+  const data = Buffer.from(JSON.stringify(error ? { ...(body as object), error: localizeMessage(error) ?? error } : body), 'utf8');
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'no-store',
@@ -169,10 +172,11 @@ interface ActiveRoom {
  */
 export class LocalExamServer {
   private room: ActiveRoom | null = null;
-  private readonly html = localExamHtml();
+  private html = '';
 
   async start(opts: StartLocalRoomOptions): Promise<LocalRoomState> {
     if (this.room) throw new DataError('이미 열려 있는 로컬 시험실이 있습니다. 먼저 시험실을 닫으세요');
+    this.html = localExamHtml();
     const { key, transcripts } = await loadSet(opts.setDir);
     const pages = await listPages(opts.setDir);
     const maxPage = Math.max(0, ...pages, ...transcripts.map(t => t.page));

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>글눈 온라인 응시</title>
+<title data-t="stu.onlineTitle">글눈 온라인 응시</title>
 <style>
   :root { --bg: #f6f8fb; --card: #fff; --text: #18202c; --muted: #5b677a; --line: #d6deea; --accent: #2457c5; --accent-soft: #eaf1ff; --warn-bg: #fff6df; --warn-line: #e2be5a; --ok-bg: #e7f6ec; --ok-line: #65b583; --fs: 16px; }
   * { box-sizing: border-box; }
@@ -26,7 +26,8 @@
   .col { display: flex; flex-direction: column; gap: 12px; }
   .card { padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
   .card h2 { margin: 0 0 8px; font-size: 1.05em; }
-  .stim-body { white-space: pre-wrap; word-break: keep-all; user-select: text; }
+  .stim-body { white-space: pre-wrap; user-select: text; }
+  :lang(ko) .stim-body { word-break: keep-all; }
   .stim-body mark.hl { background: #fff08a; padding: 0 2px; border-radius: 3px; cursor: pointer; }
   .muted { color: var(--muted); font-size: 0.88em; }
   .conds { margin: 6px 0 10px; padding-left: 20px; font-size: 0.93em; color: var(--muted); }
@@ -41,16 +42,17 @@
   .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: flex-end; margin-top: 16px; }
   .hidden { display: none !important; }
 </style>
+<script src="i18n.js"></script>
 </head>
 <body>
 <header>
-  <h1 id="title">글눈 온라인 응시</h1>
+  <h1 id="title" data-t="stu.onlineTitle">글눈 온라인 응시</h1>
   <div class="tools">
     <span id="codeTag" class="muted"></span>
-    <button id="hlBtn" type="button" title="지문에서 글자를 드래그해 형광펜 표시">형광펜</button>
-    <button id="memoBtn" type="button">메모장</button>
-    <button id="fontMinus" type="button" aria-label="글자 작게">A-</button>
-    <button id="fontPlus" type="button" aria-label="글자 크게">A+</button>
+    <button id="hlBtn" type="button" data-t-title="stu.highlighterHint" title="지문에서 글자를 드래그해 형광펜 표시" data-t="stu.highlighter">형광펜</button>
+    <button id="memoBtn" type="button" data-t="stu.memo">메모장</button>
+    <button id="fontMinus" type="button" data-t-aria-label="stu.fontSmaller" aria-label="글자 작게">A-</button>
+    <button id="fontPlus" type="button" data-t-aria-label="stu.fontLarger" aria-label="글자 크게">A+</button>
   </div>
 </header>
 <main class="wrap">
@@ -58,16 +60,16 @@
   <div id="blurWarn" class="band warn hidden"></div>
   <section id="memoBox" class="card memo hidden">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-      <strong>내 메모장 (제출되지 않음 · 자동 저장)</strong>
-      <button id="memoClose" type="button">닫기</button>
+      <strong data-t="stu.memoTitle">간단 메모장 (제출되지 않음)</strong>
+      <button id="memoClose" type="button" data-t="stu.close">닫기</button>
     </div>
-    <textarea id="memoText" placeholder="문제를 풀며 떠오른 생각을 자유롭게 적어 두세요."></textarea>
+    <textarea id="memoText" data-t-placeholder="stu.memoHint" placeholder="개요나 생각을 자유롭게 적어 보세요."></textarea>
   </section>
   <section id="studentBar" class="bar hidden">
-    <label>학년 <input id="inGrade" class="num" type="number" min="1" max="12"></label>
-    <label>반 <select id="inClass"></select></label>
-    <label>번호 <input id="inNum" class="num" type="number" min="1" max="60" placeholder="번호"></label>
-    <label>이름 <input id="inName" type="text" placeholder="이름"></label>
+    <label><span data-t="review.grade">학년</span> <input id="inGrade" class="num" type="number" min="1" max="12"></label>
+    <label><span data-t="review.class">반</span> <select id="inClass"></select></label>
+    <label><span data-t="review.number">번호</span> <input id="inNum" class="num" type="number" min="1" max="60" data-t-placeholder="review.number" placeholder="번호"></label>
+    <label><span data-t="review.name">이름</span> <input id="inName" type="text" placeholder=""></label>
     <span id="saveState" class="muted" style="margin-left:auto"></span>
   </section>
   <div id="examGrid" class="grid hidden">
@@ -76,15 +78,29 @@
   </div>
   <div id="doneBox" class="band ok hidden"></div>
   <div id="submitBar" class="actions hidden">
-    <button id="downloadBtn" type="button">답안 파일(.json) 저장</button>
-    <button id="submitBtn" type="button" class="primary">답안 제출하기</button>
+    <button id="downloadBtn" type="button" data-t="stu.saveFile">답안 파일(.json) 저장</button>
+    <button id="submitBtn" type="button" class="primary" data-t="stu.submit">답안 제출하기</button>
   </div>
 </main>
-<iframe name="gf-target" id="gfFrame" class="hidden" title="제출 대상"></iframe>
+<iframe name="gf-target" id="gfFrame" class="hidden" title="Google Forms"></iframe>
 <form id="gfForm" target="gf-target" method="POST" class="hidden"></form>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
+  const ALL = window.GEULNUN_TEXT;
+  let lang = 'ko';
+  const t = (key, vars) => ALL[lang][key].replace(/\{(\w+)\}/g, (m, k) => vars && k in vars ? String(vars[k]) : m);
+  // 유형은 자료의 한국어 값으로 비교하고 보이는 글만 바꾼다
+  const label = (group, value) => ALL[lang][group + '.' + value] ?? value;
+  function applyLanguage(code) {
+    lang = ALL[code] ? code : 'ko';
+    document.documentElement.lang = lang;
+    for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
+    for (const attr of ['title', 'placeholder', 'aria-label']) {
+      for (const el of document.querySelectorAll('[data-t-' + attr + ']')) el.setAttribute(attr, t(el.getAttribute('data-t-' + attr)));
+    }
+  }
+  document.head.append(Object.assign(document.createElement('style'), { textContent: window.GEULNUN_FONT_CSS }));
   let payload = null;
   let hlOn = false;
   let blurCount = 0;
@@ -110,13 +126,13 @@
 
   async function decodeHash(hash) {
     const raw = (hash || '').replace(/^#/, '');
-    if (!raw.startsWith('z.')) throw new Error('올바른 글눈 온라인 시험 링크가 아닙니다. 선생님이 공유한 링크 전체를 열어 주세요.');
-    if (typeof DecompressionStream === 'undefined') throw new Error('이 브라우저는 압축 해제를 지원하지 않습니다. 최신 Chrome·Edge·Safari를 사용해 주세요.');
+    if (!raw.startsWith('z.')) throw new Error(t('stu.badLink'));
+    if (typeof DecompressionStream === 'undefined') throw new Error(t('stu.oldBrowser'));
     const ds = new DecompressionStream('deflate-raw');
     const stream = new Blob([b64urlToBytes(raw.slice(2))]).stream().pipeThrough(ds);
     const text = await new Response(stream).text();
     const p = JSON.parse(text);
-    if (!p || p.v !== 1 || !Array.isArray(p.items)) throw new Error('시험 데이터를 읽지 못했습니다.');
+    if (!p || p.v !== 1 || !Array.isArray(p.items)) throw new Error(t('stu.badData'));
     return p;
   }
 
@@ -128,7 +144,7 @@
         grade: $('inGrade').value, cls: $('inClass').value, num: $('inNum').value, name: $('inName').value,
         answers, essays, memo: $('memoText').value, blurCount,
       }));
-      $('saveState').textContent = '임시저장됨 · ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+      $('saveState').textContent = t('stu.savedAt', { time: new Date().toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }) });
     } catch {}
   }
 
@@ -149,13 +165,14 @@
 
   function renderExam(p) {
     payload = p;
-    document.title = p.title + ' — 글눈 온라인 응시';
+    applyLanguage(p.lang || 'ko');
+    document.title = p.title + ' - ' + t('stu.onlineTitle');
     $('title').textContent = p.title + (p.subject ? ` (${p.subject})` : '');
-    $('codeTag').textContent = '시험코드: ' + p.code;
+    $('codeTag').textContent = t('stu.examCode', { code: p.code });
     $('inGrade').value = String(p.grade || 1);
     const clsSel = $('inClass');
-    clsSel.innerHTML = '<option value="">선택</option>' + (p.classes || [1]).map(c => `<option value="${c}">${c}반</option>`).join('');
-    $('inName').placeholder = p.nameRequired ? '이름 (필수)' : '이름 (선택)';
+    clsSel.innerHTML = '<option value="">' + t('stu.choose') + '</option>' + (p.classes || [1]).map(c => `<option value="${c}">${t('review.classN', { n: c })}</option>`).join('');
+    $('inName').placeholder = p.nameRequired ? t('stu.nameRequired') : t('stu.nameOptional');
     loadDraft();
 
     const stimCol = $('stimCol');
@@ -168,7 +185,7 @@
         const card = document.createElement('section');
         card.className = 'card';
         const h = document.createElement('h2');
-        h.textContent = `[제시자료 ${s.n}]` + (s.title ? ' ' + s.title : '');
+        h.textContent = `[${t('stu.passage', { n: s.n })}]` + (s.title ? ' ' + s.title : '');
         const body = document.createElement('div');
         body.className = 'stim-body';
         body.textContent = s.content;
@@ -180,7 +197,7 @@
             const range = sel.getRangeAt(0);
             const mark = document.createElement('mark');
             mark.className = 'hl';
-            mark.title = '클릭하면 형광펜 해제';
+            mark.title = t('stu.highlighterClear');
             mark.onclick = () => { mark.replaceWith(document.createTextNode(mark.textContent || '')); };
             range.surroundContents(mark);
             sel.removeAllRanges();
@@ -191,7 +208,7 @@
           const src = document.createElement('div');
           src.className = 'muted';
           src.style.marginTop = '8px';
-          src.textContent = '출처: ' + s.source;
+          src.textContent = t('stu.source', { text: s.source });
           card.append(src);
         }
         stimCol.append(card);
@@ -204,7 +221,7 @@
       const card = document.createElement('section');
       card.className = 'card';
       const h = document.createElement('h2');
-      h.textContent = `${q.n}번 (${q.points}점 · ${q.type})`;
+      h.textContent = `${t('stu.question', { n: q.n })} (${t('stu.points', { n: q.points })} · ${label('unit', q.type)})`;
       const prompt = document.createElement('div');
       prompt.style.whiteSpace = 'pre-wrap';
       prompt.textContent = q.prompt;
@@ -220,12 +237,12 @@
         const key = String(q.n);
         const ta = document.createElement('textarea');
         ta.rows = Math.max(6, q.lines || 8);
-        ta.placeholder = '논술형 답안을 작성하세요.';
+        ta.placeholder = t('stu.essayHint');
         ta.value = essays[key] || '';
         const meta = document.createElement('div');
         meta.className = 'meta-line';
         const cnt = document.createElement('span');
-        const updateCnt = () => { cnt.textContent = `공백 포함 ${ta.value.length}자 · 공백 제외 ${ta.value.replace(/\s/g, '').length}자`; };
+        const updateCnt = () => { cnt.textContent = t('stu.charsNoSpace', { n: ta.value.length, m: ta.value.replace(/\s/g, '').length }); };
         ta.oninput = () => { essays[key] = ta.value; updateCnt(); saveDraft(); };
         updateCnt();
         meta.append(cnt);
@@ -250,12 +267,12 @@
         const field = document.createElement(multiline ? 'textarea' : 'input');
         if (multiline) field.rows = Math.max(3, q.lines || 3);
         else field.className = 'ans';
-        field.placeholder = q.type === '요소형' ? '각 요소를 줄바꿈으로 구분해 작성하면 좋습니다.' : '답안을 입력하세요.';
+        field.placeholder = q.type === '요소형' ? t('stu.elementsHint') : t('stu.answerHint');
         field.value = answers[ansKey] || '';
         const meta = document.createElement('div');
         meta.className = 'meta-line';
         const cnt = document.createElement('span');
-        const updateCnt = () => { if (multiline) cnt.textContent = `${field.value.length}자`; };
+        const updateCnt = () => { if (multiline) cnt.textContent = t('stu.chars', { n: field.value.length }); };
         field.oninput = () => { answers[ansKey] = field.value; updateCnt(); saveDraft(); };
         updateCnt();
         meta.append(cnt);
@@ -269,7 +286,7 @@
     $('submitBar').classList.remove('hidden');
     if (!p.form) {
       $('submitBtn').classList.add('hidden');
-      showNotice('이 링크는 파일 제출 전용입니다. 답안을 작성한 뒤 아래 [답안 파일(.json) 저장]을 눌러 선생님께 제출하세요.');
+      showNotice(t('stu.fileOnly'));
     }
   }
 
@@ -279,9 +296,9 @@
     const num = Number($('inNum').value);
     const name = $('inName').value.trim();
     if (!Number.isInteger(grade) || grade < 1 || !Number.isInteger(cls) || cls < 1 || !Number.isInteger(num) || num < 1) {
-      throw new Error('학년·반·번호를 먼저 정확히 입력해 주세요.');
+      throw new Error(t('stu.needNumber'));
     }
-    if (payload.nameRequired && !name) throw new Error('이름을 입력해 주세요.');
+    if (payload.nameRequired && !name) throw new Error(t('stu.needName'));
     return {
       v: 1,
       code: payload.code,
@@ -319,12 +336,12 @@
       f.append(inp);
     }
     $('submitBtn').disabled = true;
-    $('submitBtn').textContent = '제출 중…';
+    $('submitBtn').textContent = t('stu.submitting');
     const done = () => {
       $('submitBtn').disabled = false;
-      $('submitBtn').textContent = '다시 제출하기';
+      $('submitBtn').textContent = t('stu.resubmit');
       const box = $('doneBox');
-      box.textContent = `제출을 완료했습니다! (${who} · ${new Date().toLocaleTimeString('ko-KR')}) 만약 학교 네트워크가 구글 설문을 막는 경우를 대비해 아래 [답안 파일(.json) 저장]으로 사본을 남겨 두셔도 됩니다.`;
+      box.textContent = t('stu.doneOnline', { who, time: new Date().toLocaleTimeString(lang) });
       box.classList.remove('hidden');
       box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     };
@@ -347,7 +364,7 @@
   $('submitBtn').onclick = () => {
     try {
       const sub = buildSubmission();
-      if (!confirm('답안을 제출할까요?')) return;
+      if (!confirm(t('stu.confirmSubmit'))) return;
       submitToGoogleForm(sub);
     } catch (e) { alert(e.message); }
   };
@@ -356,11 +373,13 @@
       blurCount++;
       saveDraft();
       const b = $('blurWarn');
-      b.textContent = `다른 창·탭으로 이동한 기록이 ${blurCount}회 감지되었습니다. 응시에 집중해 주세요.`;
+      b.textContent = t('stu.blurOnline', { n: blurCount });
       b.classList.remove('hidden');
     }
   });
 
+  // 링크를 열기 전에는 시험 언어를 모르므로 브라우저 언어로 안내한다
+  applyLanguage(Object.keys(ALL).find(c => c === navigator.language) || Object.keys(ALL).find(c => c.split('-')[0] === navigator.language.split('-')[0]) || 'en');
   decodeHash(location.hash).then(renderExam).catch(e => showNotice(e.message));
 })();
 </script>

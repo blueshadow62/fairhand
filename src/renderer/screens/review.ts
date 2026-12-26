@@ -12,6 +12,7 @@ import { collapseToggle } from '../lib/collapse.js';
 import { clearCrops } from '../lib/crop-cache.js';
 import { clear, el, put } from '../lib/el.js';
 import { t } from '../lib/i18n.js';
+import { noteText } from '../../shared/messages.js';
 import { essayNodes, essaySpanViews } from '../lib/essay-view.js';
 import { essayStatus, keyLine, orderFreeLine } from '../lib/item-review.js';
 import { applyFilter, missingStudents, toItems, type Filter } from '../lib/review-filter.js';
@@ -531,7 +532,9 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
     const nameIn = el('input', { 'aria-label': t('review.name'), value: tr.이름 ?? '', oninput: () => { tr.이름 = nameIn.value.trim() || null; touch(); } });
     const conf = el('select', { onchange: () => { tr.식별확신 = conf.value as Hwaksin; touch(); } }, ...(['확실', '추정', '불명'] as Hwaksin[]).map(v => el('option', { value: v, selected: v === tr.식별확신 }, t(`hwaksin.${v}`))));
     // 비고는 평소 한 줄로 접어 정량 표를 위로 올린다. 누르면 쓴 줄이 다 보이게 펼친다(Enter는 줄바꿈 그대로: 줄마다 하나)
-    const notes = growArea(tr.비고.join('\n'), v => { tr.비고 = v.split(/\r?\n/).map(s => s.trim()).filter(Boolean); touch(); markNotes(); }, { rows: 1, label: t('review.notes') });
+    // 파일의 비고는 한국어로 적혀 있다. 화면 언어로 보이되, 고치지 않은 줄은 저장할 때 원문으로 되돌린다
+    const original = new Map(tr.비고.map(b => [noteText(b), b]));
+    const notes = growArea([...original.keys()].join('\n'), v => { tr.비고 = v.split(/\r?\n/).map(s => s.trim()).filter(Boolean).map(s => original.get(s) ?? s); touch(); markNotes(); }, { rows: 1, label: t('review.notes') });
 
     // 1점이 아닌 단위만 배점을 보인다(대부분의 세트는 모두 1점이라 표가 그대로)
     const pointsTag = (u: { 배점?: number }) => (unitPoints(u) === 1 ? null : el('div', { class: 'muted' }, t('review.points', { n: unitPoints(u) })));
@@ -593,7 +596,7 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
             if (T === tr) { tr.피드백 = { ...tr.피드백, [String(q)]: made }; touch(); }
           } catch (e) {
             const msg = (e as Error).message;
-            if (feedbackCancelled || msg === '중단했습니다.') showInfo(t('review.feedback.stopped'));
+            if (feedbackCancelled || msg === t('eng.cancelled')) showInfo(t('review.feedback.stopped'));
             else showError(msg);
           } finally {
             clearInterval(feedbackTimer); feedbackTimer = undefined; feedbackTick = null;

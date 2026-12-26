@@ -1,5 +1,8 @@
 import type { ExamDoc } from '../core/exam.js';
 import { DataError, type AnswerKey, type EssayFeedback, type Transcript } from '../core/types.js';
+import { language } from '../shared/i18n.js';
+import { tx } from '../shared/text.js';
+import { languageDirective } from './output-language.js';
 import { EngineError, withRetry, type Effort, type StructuredProvider, type StructuredRequest } from './provider.js';
 import type { Rules } from './rules.js';
 
@@ -47,7 +50,7 @@ export function feedbackRequest(key: AnswerKey, rules: Rules, t: Transcript, 문
   if (essay === undefined) throw new DataError(`${t.page}장: ${문항}번 글 전체가 없습니다. 다시 전사하면 받습니다`);
   const elements = feedbackElements(key, t, 문항);
   const payload = { question: 문항, elements, essay, ...(itemContext ? { itemContext } : {}), ...(retryNote ? { retryNote } : {}) };
-  return { system: rules.본문.trimEnd(), user: JSON.stringify(payload), schema: feedbackSchema(), effort };
+  return { system: rules.본문.trimEnd() + languageDirective(), user: JSON.stringify(payload), schema: feedbackSchema(), effort };
 }
 
 /** Reviewer 검토 요청: 생성된 피드백 초안을 6가지 기준(환각·과도한 칭찬·근거 없는 제안·판정 모순 등)으로 검토·수정한다 */
@@ -70,7 +73,7 @@ export function feedbackReviewRequest(
     ...(itemContext ? { itemContext } : {}),
     ...(retryNote ? { retryNote } : {}),
   };
-  return { system: reviewRules.본문.trimEnd(), user: JSON.stringify(payload), schema: feedbackReviewSchema(), effort };
+  return { system: reviewRules.본문.trimEnd() + languageDirective(), user: JSON.stringify(payload), schema: feedbackReviewSchema(), effort };
 }
 
 const flat = (s: string): string => s.normalize('NFC').replace(/\s+/g, ' ').trim();
@@ -105,7 +108,7 @@ export function feedbackText(raw: unknown, essay: string): string {
     });
     return out.length ? ['', title, ...out] : [];
   };
-  return [r.summary.trim(), ...lines('잘한 점', r.strengths), ...lines('고칠 점', r.improvements)].join('\n').trim();
+  return [r.summary.trim(), ...lines(tx(language(), 'fb.strengths'), r.strengths), ...lines(tx(language(), 'fb.improvements'), r.improvements)].join('\n').trim();
 }
 
 export interface EssayFeedbackOptions {

@@ -1,5 +1,7 @@
 import path from 'node:path';
 import type ExcelJS from 'exceljs';
+import { language } from '../shared/i18n.js';
+import { tx, type TextKey } from '../shared/text.js';
 import { loadExcel } from './excel.js';
 import { fullScore, isConfirmed } from './key.js';
 import { DataError, studentKey, type AnswerKey, type Row, type Student } from './types.js';
@@ -11,6 +13,8 @@ export interface CumulativeSheets {
   /** 미채점장: 미채점 단위가 남아 그 단위를 0점으로 센 학생 행 수 */
   세트: { 폴더: string; 글: string; 채점일시: string; 규칙: string; 만점: number; 상태: '포함' | '미확인'; 미채점장: number }[];
 }
+
+const WHO_KEYS: TextKey[] = ['review.grade', 'review.class', 'review.number', 'review.name'];
 
 /** 학기 폴더의 세트들을 처음부터 다시 모은다. 덧붙이지 않는다. */
 export function buildCumulative(sets: SetSummary[], roster: Student[] | null, 학년: number): CumulativeSheets {
@@ -28,7 +32,7 @@ export function buildCumulative(sets: SetSummary[], roster: Student[] | null, �
   const titles = included.map(s => (included.filter(o => o.key.글 === s.key.글).length > 1 ? `${s.key.글}(${s.폴더})` : s.key.글));
   const 반별 = [...new Set([...students.values()].map(s => s.반))].sort((a, b) => a - b).map(반 => ({
     반,
-    header: ['학년', '반', '번호', '이름', ...titles, '총점'],
+    header: [...WHO_KEYS.map(k => tx(language(), k)), ...titles, tx(language(), 'xl.grandTotal')],
     rows: [...students.values()].filter(s => s.반 === 반).sort((a, b) => a.번호 - b.번호).map(s => {
       const k = studentKey(학년, 반, s.번호);
       const scores = included.map(set => score(set, k));
@@ -44,6 +48,7 @@ export function buildCumulative(sets: SetSummary[], roster: Student[] | null, �
 }
 
 export async function writeCumulativeXlsx(c: CumulativeSheets, out: string): Promise<void> {
+  const L = (key: TextKey) => tx(language(), key);
   const wb = new (await loadExcel()).Workbook();
   for (const s of c.반별) {
     const ws = wb.addWorksheet(`${c.학년}-${s.반}`); // 시트 이름은 학년-반, 예: 3-1
@@ -53,9 +58,9 @@ export async function writeCumulativeXlsx(c: CumulativeSheets, out: string): Pro
     ws.views = [{ state: 'frozen', ySplit: 1 }];
     ws.getColumn(4).width = 16;
   }
-  const ws = wb.addWorksheet('세트');
-  ws.addRow(['폴더', '글', '채점 일시', '규칙', '만점', '상태', '미채점 장(0점으로 셈)']);
-  for (const s of c.세트) ws.addRow([s.폴더, s.글, s.채점일시, s.규칙, s.만점, s.상태, s.미채점장 || null]);
+  const ws = wb.addWorksheet(L('xl.sheet.sets'));
+  ws.addRow([L('xl.folder'), L('xl.text'), L('xl.gradedAt'), L('xl.rules'), L('xl.full'), L('xl.status'), L('xl.unjudgedPages')]);
+  for (const s of c.세트) ws.addRow([s.폴더, s.글, s.채점일시, s.규칙, s.만점, L(s.상태 === '포함' ? 'xl.included' : 'xl.keyOpen'), s.미채점장 || null]);
   ws.getRow(1).font = { bold: true };
   ws.getColumn(1).width = 40; ws.getColumn(2).width = 24;
   try { await wb.xlsx.writeFile(out); }

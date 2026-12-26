@@ -99,10 +99,12 @@ async function start(): Promise<void> {
     updatePill.textContent = text; updatePill.title = 'version' in s ? t('app.update.hint', { version: s.version }) : '';
     updatePill.classList.toggle('hidden', !text);
   };
-  root.append(el('header', { id: 'top' }, el('span', { class: 'brand' }, '글눈', version), updatePill, current), tabs, main, el('div', { id: 'toast', class: 'hidden' }));
+  const brand = el('span');
+  root.append(el('header', { id: 'top' }, el('span', { class: 'brand' }, brand, version), updatePill, current), tabs, main, el('div', { id: 'toast', class: 'hidden' }));
 
   store.update({ settings: await api.getSettings() });
   setLanguage(store.state.settings.언어); // 이 뒤의 t()가 모두 이 언어로 나온다
+  brand.textContent = document.title = t('home.title');
   api.onUpdate(renderUpdatePill);
   void api.updateStatus().then(renderUpdatePill).catch(() => undefined);
   applyTheme(store.state.settings.화면색);

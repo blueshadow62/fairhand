@@ -2,7 +2,7 @@ import { activeCases, DEFAULT_CRITERIA_OPTIONS, type CriteriaFormat, type Criter
 import type { AnswerKey } from '../../core/types.js';
 import { api } from '../lib/api.js';
 import { clear, el } from '../lib/el.js';
-import { t } from '../lib/i18n.js';
+import { language, t } from '../lib/i18n.js';
 
 /** 같은 실행 안에서는 마지막에 고른 선택을 다음에 창을 열 때 그대로 둔다 */
 let last: CriteriaOptions = { ...DEFAULT_CRITERIA_OPTIONS };
@@ -38,7 +38,8 @@ export function openCriteriaDialog(폴더: string, key: AnswerKey): void {
   function render(): void {
     const focused = (document.activeElement as HTMLElement | null)?.dataset?.focus;
     clear(body);
-    const format = el('fieldset', {}, el('legend', {}, t('criteria.format')), radio('pdf', t('criteria.format.pdf')), radio('hwpx', t('criteria.format.hwpx')));
+    const format = el('fieldset', {}, el('legend', {}, t('criteria.format')), radio('pdf', t('criteria.format.pdf')), radio('hwpx', t('criteria.format.hwpx')),
+      language() === 'ko' ? null : el('div', { class: 'muted sub' }, t('hwpx.hint')));
     // 사례의 답은 정답을 드러내므로 정답을 끄면 사례도 넣을 수 없다
     const caseOn = o.사례 && o.정답 && nCases > 0;
     const parts = el('fieldset', {}, el('legend', {}, t('criteria.parts')),

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { DataError } from '../core/types.js';
 import type { OnlineFormConfig } from '../core/online-exam.js';
 import type { RunStat } from '../shared/estimate.js';
+import { detectLanguage, parseLanguage, type Language } from '../shared/i18n.js';
 import { CONCURRENCY_CHOICES, DEFAULT_ANSWER_POSITIONS, DEFAULT_CONCURRENCY, EFFORTS, modelFamily, THEMES, type EffortLevel, type Profile, type Rotation, type Settings, type Theme } from '../shared/ipc.js';
 
 export const DEFAULT_PROFILE: Profile = { id: 'cli-default', 이름: 'Claude Code', 종류: 'cli' };
@@ -18,8 +19,8 @@ const optAbs = (v: unknown, platform: NodeJS.Platform): string | undefined => {
 /** Windows는 .exe·.cmd만(다른 파일을 띄우지 않게). 맥·리눅스의 실행 파일은 확장자가 없다 */
 const isCliFile = (p: string, platform: NodeJS.Platform): boolean => platform !== 'win32' || /\.(exe|cmd)$/i.test(p);
 
-export function defaultSettings(): Settings {
-  return { 학기폴더: null, 명단: null, 기본회전: 0, 프로필: [{ ...DEFAULT_PROFILE }], 사용중: DEFAULT_PROFILE.id, 언어: 'ko', 자동업데이트: true, 자동설치: false, 화면색: THEMES[0], 답위치: DEFAULT_ANSWER_POSITIONS, 동시장수: DEFAULT_CONCURRENCY };
+export function defaultSettings(언어: Language = 'ko'): Settings {
+  return { 학기폴더: null, 명단: null, 기본회전: 0, 프로필: [{ ...DEFAULT_PROFILE }], 사용중: DEFAULT_PROFILE.id, 언어, 자동업데이트: true, 자동설치: false, 화면색: THEMES[0], 답위치: DEFAULT_ANSWER_POSITIONS, 동시장수: DEFAULT_CONCURRENCY };
 }
 
 function parseProfile(v: unknown, platform: NodeJS.Platform): Profile | null {
@@ -87,7 +88,7 @@ export function parseSettings(raw: unknown, platform: NodeJS.Platform = process.
     기본회전: ROTATIONS.includes(raw.기본회전 as Rotation) ? (raw.기본회전 as Rotation) : 0,
     프로필: 프로필.filter(p => !seen.has(p.id) && seen.add(p.id)),
     사용중: optStr(raw.사용중) ?? null,
-    언어: raw.언어 === 'en' ? 'en' : 'ko',
+    언어: parseLanguage(raw.언어),
     자동업데이트: raw.자동업데이트 !== false,
     자동설치: raw.자동설치 === true, // 묻지 않고 받는 것은 사용자가 켰을 때만
     화면색: (THEMES as readonly unknown[]).includes(raw.화면색) ? (raw.화면색 as Theme) : THEMES[0],
@@ -112,9 +113,10 @@ export function applyPatch(cur: Settings, patch: Partial<Settings>): Settings {
 }
 
 export class SettingsStore {
-  constructor(private readonly file: string) {}
+  /** osLocale: 저장된 설정이 없는 첫 실행에서 화면 언어를 고를 운영체제 지역 코드 */
+  constructor(private readonly file: string, private readonly osLocale?: string) {}
   async load(): Promise<Settings> {
-    try { return parseSettings(JSON.parse(await readFile(this.file, 'utf-8'))); } catch { return defaultSettings(); }
+    try { return parseSettings(JSON.parse(await readFile(this.file, 'utf-8'))); } catch { return defaultSettings(this.osLocale === undefined ? 'ko' : detectLanguage(this.osLocale)); }
   }
   async save(patch: Partial<Settings>): Promise<Settings> {
     const next = applyPatch(await this.load(), patch);

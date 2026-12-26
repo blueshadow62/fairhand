@@ -1,5 +1,7 @@
 import { fullScore } from './key.js';
-import { answerPdfFileName, answerPdfFolderName, uniqueName } from './names.js';
+import { language } from '../shared/i18n.js';
+import { tx } from '../shared/text.js';
+import { answerPdfFileName, answerPdfFolderName, classTag, gradeTag, numberTag, uniqueName } from './names.js';
 import { fitImage, pageSizeFor, textWidth, type Box, type JpegInfo, type Shape } from './pdf.js';
 import { scoreOne } from './score.js';
 import { identified, unjudgedUnits } from './transcript.js';
@@ -139,15 +141,17 @@ export interface PlannedFile { 이름: string; pages: number[] }
 /** 폴더: 묶음이 여럿일 때 받을 폴더 안에 새로 만들 하위 폴더 이름(한 파일이면 없음) */
 export interface AnswerPdfPlan { 폴더?: string; files: PlannedFile[] }
 
+/** 한국어는 '2반07번'처럼 붙이고, 다른 언어는 '-'로 가른다 */
+const wordGap = (): string => (language() === 'ko' ? '' : '-');
 /** 반별·학생별 묶음의 조각 이름. 대상 학년과 다른 학년이면 학년도 붙인다 */
 function classPart(key: AnswerKey, t: Transcript | null): string | null {
   if (!t || !identified(t)) return null;
-  return t.학년 === key.대상.학년 ? `${t.반}반` : `${t.학년}학년${t.반}반`;
+  return `${t.학년 === key.대상.학년 ? '' : `${gradeTag(t.학년!)}${wordGap()}`}${classTag([t.반!])}`;
 }
 function studentPart(key: AnswerKey, t: Transcript | null, page: number): string {
   const c = classPart(key, t);
-  if (!c || !t) return `미확인-${pageTag(page)}`;
-  return `${c}${String(t.번호).padStart(2, '0')}번${t.이름 ? `_${t.이름.trim()}` : ''}`;
+  if (!c || !t) return `${tx(language(), 'fn.unknown')}-${pageTag(page)}`;
+  return `${c}${wordGap()}${numberTag(t.번호!)}${t.이름 ? `_${t.이름.trim()}` : ''}`;
 }
 
 /** 어떤 파일에 어떤 장을 넣을지. 파일 이름은 이 안에서 겹치지 않게 번호를 붙인다(디스크에 이미 있는 이름은 main이 피한다) */
@@ -171,7 +175,7 @@ export function planAnswerPdf(key: AnswerKey, transcripts: Transcript[], pages: 
     }
     // 파일은 장 순서와 상관없이 학년·반순. 파일 안의 장은 고른 순서대로
     for (const [c, g] of [...groups].sort(([, a], [, b]) => a.학년 - b.학년 || a.반 - b.반)) files.push({ 이름: name(c), pages: g.pages });
-    if (unknown.length) files.push({ 이름: name('반미확인'), pages: unknown });
+    if (unknown.length) files.push({ 이름: name(tx(language(), 'fn.unknownClass')), pages: unknown });
   }
   return { 폴더: answerPdfFolderName(key, now, marked), files };
 }

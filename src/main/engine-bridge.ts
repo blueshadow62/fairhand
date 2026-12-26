@@ -27,6 +27,9 @@ import { EXAM_AUDIT_RULES, FEEDBACK_REVIEW_RULES, FEEDBACK_RULES, JUDGE_RULES, l
 import { claudeStatus, locateClaude } from '../engine/status.js';
 import { transcribePage, transcribeSet } from '../engine/transcribe.js';
 import { DEFAULT_EFFORT, DEFAULT_MODEL, type CaseResult, type CaseRevertResult, type CliStatusView, type FeedbackResult, type JudgeResult, type KeyDraftResult, type MultiRegionResult, type Profile, type ProgressEvent, type RejudgeResult, type RunResult, type SaveKeyResult, type UnitResultsResult } from '../shared/ipc.js';
+import { language } from '../shared/i18n.js';
+import { errorText } from '../shared/messages.js';
+import { tx } from '../shared/text.js';
 import { addRun, runMeter, statKey, type RunStat } from '../shared/estimate.js';
 import { openInstall, openLogin } from './launch.js';
 import { readExamDoc } from './exam.js';
@@ -327,7 +330,7 @@ export class EngineBridge {
   /** 세트 폴더의 엑셀을 다시 만든다. 실패는 메시지로만 */
   private async rebuildSafe(setDir: string): Promise<{ 엑셀?: string; 엑셀오류?: string }> {
     try { return await rebuildResult(setDir, await this.roster(), { version: this.deps.version }); }
-    catch (e) { return { 엑셀오류: e instanceof Error ? e.message : String(e) }; }
+    catch (e) { return { 엑셀오류: errorText(e) }; }
   }
 
   /** 정답표 저장. 채점 내용이 바뀌었으면 확인을 지운다(화면만 믿지 않는다). 채점규칙·사례만 바뀐 저장은 확인 유지 */
@@ -519,7 +522,7 @@ export class EngineBridge {
     let 사례오류: string | undefined;
     if (plan.사례.length) {
       try { let next = key; for (const c of plan.사례) next = addCase(next, c); await saveKeyFile(setDir, next); } // 사례는 확인을 지우지 않는다
-      catch (e) { 사례오류 = e instanceof Error ? e.message : String(e); }
+      catch (e) { 사례오류 = errorText(e); }
     }
     return { 바뀐장수: plan.바뀐장수, 확인장수: plan.확인장수, 해제장수: plan.해제장수, 글고침: plan.글고침, 판정필요: plan.판정필요, 사례수: 사례오류 ? 0 : plan.사례.length, ...(사례오류 ? { 사례오류 } : {}),
       ...(plan.바뀐장수 ? await this.rebuildSafe(setDir) : {}) }; // 확인 표시만 바뀐 것은 엑셀에 나오지 않는다
@@ -619,7 +622,7 @@ export class EngineBridge {
           } catch (e) {
             if (e instanceof EngineError && e.kind === 'cancelled') return false;
             const error = userFacingMessage(e);
-            failed.push({ page: t.page, error: qs.length > 1 ? `${q}번: ${error}` : error });
+            failed.push({ page: t.page, error: qs.length > 1 ? `${tx(language(), 'stu.question', { n: q })}: ${error}` : error });
             onProgress({ page: t.page, done: ++done, total, error });
             if (e instanceof EngineError && FATAL_ENGINE.has(e.kind)) return false;
           }
@@ -646,7 +649,7 @@ export class EngineBridge {
       await this.recordRun({ ...profile, 노력: effort }, meter.stat);
       const result: RunResult = { ...r };
       try { result.엑셀 = (await rebuildResult(setDir, await this.roster(), { version: this.deps.version })).엑셀; }
-      catch (e) { result.엑셀오류 = e instanceof Error ? e.message : String(e); }
+      catch (e) { result.엑셀오류 = errorText(e); }
       return result;
     });
   }

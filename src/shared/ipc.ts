@@ -9,6 +9,7 @@ import type { CaseChange, CaseRevertRequest } from '../core/cases.js';
 import type { AnswerKey, Case, EssayFeedback, MaskRect, Student, Transcript, TranscribeMode, UploadRecord } from '../core/types.js';
 import type { ChangedAnswerCase } from '../core/unit-map.js';
 import type { RunStat } from './estimate.js';
+import type { Language } from './i18n.js';
 import type { UnitResultsRequest } from '../core/unit-results.js';
 
 export type Rotation = 0 | 90 | 180 | 270;
@@ -46,7 +47,7 @@ export function modelFamily(종류: string, model: unknown): string | undefined 
  *  모델: cli·api는 MODELS, gemini는 GEMINI_MODELS, openai는 OPENAI_MODELS 중 하나, codex는 Codex 모델 이름(비우면 Codex 기본 모델).
  *  configDir: cli는 CLAUDE_CONFIG_DIR, codex는 CODEX_HOME. API 키(api·gemini·openai)는 설정이 아니라 비밀 저장소에 둔다 */
 export interface Profile { id: string; 이름: string; 종류: 'cli' | 'api' | 'codex' | 'gemini' | 'openai'; cliPath?: string; configDir?: string; 모델?: ModelId | string; 노력?: EffortLevel }
-export type Language = 'ko' | 'en';
+export type { Language };
 /** 화면 색. 값은 styles.css의 :root[data-theme]와 짝이다. 맨 앞이 기본 */
 export const THEMES = ['sky', 'dawn', 'dark'] as const;
 export type Theme = typeof THEMES[number];

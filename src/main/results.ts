@@ -2,6 +2,9 @@ import { readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { buildCumulative, writeCumulativeXlsx, type SetSummary } from '../core/cumulative.js';
 import { cumulativeFileName, isResultFileName, resultFileName } from '../core/names.js';
+import { errorText } from '../shared/messages.js';
+import { tx } from '../shared/text.js';
+import { language, locale } from '../shared/i18n.js';
 import { buildRows } from '../core/score.js';
 import { loadSet, saveTranscript } from '../core/setio.js';
 import { DataError, type AnswerKey, type Student, type Transcript } from '../core/types.js';
@@ -17,7 +20,7 @@ export function friendlyFsError(e: unknown, what: string): DataError {
   return new DataError(`${what}을 쓰지 못했습니다: ${(e as Error)?.message ?? String(e)}`);
 }
 
-const stamp = (d: Date) => d.toLocaleString('ko-KR');
+const stamp = (d: Date) => d.toLocaleString(locale());
 
 export async function rebuildResult(setDir: string, roster: Student[] | null, deps: ResultDeps): Promise<{ 엑셀: string }> {
   const now = deps.now ?? (() => new Date());
@@ -25,7 +28,7 @@ export async function rebuildResult(setDir: string, roster: Student[] | null, de
   if (!transcripts.length) throw new DataError('전사 파일이 하나도 없어 엑셀을 만들 수 없습니다');
   const { rows, unmatched } = buildRows(key, roster, transcripts);
   const out = path.join(setDir, resultFileName(key, now()));
-  const 전사정보 = [...new Set(transcripts.map(t => t.전사정보 ? `${t.전사정보.엔진}/${t.전사정보.모델}/${t.전사정보.규칙}${t.전사정보.채점 ? `+${t.전사정보.채점}` : ''}` : '사람'))].join(', ');
+  const 전사정보 = [...new Set(transcripts.map(t => t.전사정보 ? `${t.전사정보.엔진}/${t.전사정보.모델}/${t.전사정보.규칙}${t.전사정보.채점 ? `+${t.전사정보.채점}` : ''}` : tx(language(), 'xl.person')))].join(', ');
   try { await writeResultXlsx(key, rows, unmatched, out, { 채점일시: stamp(now()), 프로그램버전: deps.version, 전사정보, 명단있음: !!roster,
     피드백: new Map(transcripts.flatMap(t => (t.피드백 ? [[t.page, t.피드백] as const] : []))) }); }
   catch (e) { throw friendlyFsError(e, '엑셀 파일'); }
@@ -47,7 +50,7 @@ export async function saveAndRebuild(setDir: string, t: Transcript, roster: Stud
   if (t.확인완료 && unjudged.length) throw new DataError(`p${String(t.page).padStart(2, '0')}: 미채점 단위(${unjudged.join(', ')})가 남아 확인 완료로 저장하지 않았습니다. 판정을 고른 뒤 확인하세요`);
   try { await saveTranscript(setDir, t); } catch (e) { throw friendlyFsError(e, `전사 파일 p${String(t.page).padStart(2, '0')}.json`); }
   try { return await rebuildResult(setDir, roster, deps); }
-  catch (e) { return { 엑셀오류: e instanceof Error ? e.message : String(e) }; }
+  catch (e) { return { 엑셀오류: errorText(e) }; }
 }
 
 export async function buildAllCumulative(semesterDir: string, roster: Student[] | null, deps: ResultDeps): Promise<{ 파일: string[] }> {
@@ -61,7 +64,7 @@ export async function buildAllCumulative(semesterDir: string, roster: Student[] 
     const { rows } = buildRows(key, roster, transcripts); // unmatched는 넣지 않는다: '미확인 답안지' 학생이 생긴다
     학기 = 학기 || key.학기;
     const list = byGrade.get(key.대상.학년) ?? [];
-    list.push({ 폴더: s.폴더, key, rows, 채점일시: stamp(now()), 규칙: transcripts[0]!.전사정보?.규칙 ?? '사람' });
+    list.push({ 폴더: s.폴더, key, rows, 채점일시: stamp(now()), 규칙: transcripts[0]!.전사정보?.규칙 ?? tx(language(), 'xl.person') });
     byGrade.set(key.대상.학년, list);
   }
   if (!byGrade.size) throw new DataError('채점된 세트가 없어 누가기록을 만들 수 없습니다');

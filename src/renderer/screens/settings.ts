@@ -4,6 +4,7 @@ import { applyTheme, reloadTo, type Ctx } from '../app.js';
 import { api } from '../lib/api.js';
 import { clear, el } from '../lib/el.js';
 import { t, type Key } from '../lib/i18n.js';
+import { LANGUAGES } from '../../shared/i18n.js';
 import { makeGuard, makeLeaveGuard } from '../lib/screen-utils.js';
 import { advancedOpenAtStart, isSettingsTab, serialSaver, SETTINGS_TABS, type SettingsTab } from '../lib/settings-form.js';
 
@@ -165,7 +166,7 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
       if (!(await leaveOk())) { langSel.value = s.언어; return; }
       await api.saveSettings({ 언어: langSel.value as Language }); reloadTo('settings');
     }) },
-      el('option', { value: 'ko', selected: s.언어 !== 'en' }, '한국어'), el('option', { value: 'en', selected: s.언어 === 'en' }, 'English'));
+      ...LANGUAGES.map(l => el('option', { value: l.code, lang: l.code, selected: s.언어 === l.code }, l.nativeName)));
     rotationBox.append(el('div', { class: 'row' }, t('settings.language'), langSel, el('span', { class: 'muted' }, t('settings.languageHelp'))));
     // 화면 색은 CSS 변수만 바뀌므로 다시 불러오지 않고 고르는 즉시 칠한 뒤 저장한다
     const themeSel = el('select', { onchange: () => guard(async () => {

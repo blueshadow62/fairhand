@@ -4,6 +4,7 @@ import type { Ctx } from '../app.js';
 import { api } from '../lib/api.js';
 import { clear, el, put } from '../lib/el.js';
 import { locale, t } from '../lib/i18n.js';
+import { noteText } from '../../shared/messages.js';
 import { makeGuard, makeLeaveGuard, parsePageSpec, tag } from '../lib/screen-utils.js';
 import { hideTip, tip } from '../lib/tip.js';
 import { filesToDraft } from '../lib/draft-files.js';
@@ -15,8 +16,8 @@ import { openCriteriaDialog } from './criteria-export.js';
 
 function defaultSemester(d = new Date()): string {
   const m = d.getMonth() + 1;
-  if (m >= 3 && m <= 8) return `${d.getFullYear()} 1학기`;
-  return `${m <= 2 ? d.getFullYear() - 1 : d.getFullYear()} 2학기`; // 1·2월은 앞 해 2학기
+  if (m >= 3 && m <= 8) return t('sem.1', { year: d.getFullYear() });
+  return t('sem.2', { year: m <= 2 ? d.getFullYear() - 1 : d.getFullYear() }); // 1·2월은 앞 해 2학기
 }
 
 const newMeta = (): KeyMeta => ({ 글: '', 학기: defaultSemester(), 학년: 1, 반: [], 인원: {} });
@@ -405,7 +406,7 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
   }
   function showJudge(r: RejudgeResult & { failed?: { page: number; error: string }[] }, extra = ''): void {
     clear(judgeBox);
-    const text = r.바뀐장.length ? t('key.changedPages', { n: r.바뀐장.length, list: r.바뀐장.map(c => `${tag(c.page)}(${c.변경.join(', ')})`).join(', ') }) : t('key.noChangedPages');
+    const text = r.바뀐장.length ? t('key.changedPages', { n: r.바뀐장.length, list: r.바뀐장.map(c => `${tag(c.page)}(${c.변경.map(x => noteText(x)).join(', ')})`).join(', ') }) : t('key.noChangedPages');
     put(judgeBox, el('div', { class: 'band info' }, [text, extra].filter(Boolean).join('\n')),
       r.다시확인?.length ? el('div', { class: 'band warn' }, t('key.recheckPages', { n: r.다시확인.length })) : null,
       r.failed?.length ? el('div', { class: 'band error' }, t('key.failedPages', { list: r.failed.map(f => `${tag(f.page)} ${f.error}`).join(' / ') })) : null,

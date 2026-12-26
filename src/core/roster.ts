@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type ExcelJS from 'exceljs';
+import { LANGUAGE_CODES } from '../shared/i18n.js';
+import { tx } from '../shared/text.js';
 import { loadExcel } from './excel.js';
 import { DataError, studentKey, type AnswerKey, type Student, type Transcript } from './types.js';
 
@@ -11,10 +13,15 @@ function toInt(v: unknown, where: string, line: number, col: string): number {
   return n;
 }
 
+/** 명단 머리글로 받는 낱말. 화면 언어와 상관없이 지원 언어 모두를 받아, 동료가 다른 언어로 만든 명단도 읽는다 */
+const HEADERS = (['review.grade', 'review.class', 'review.number', 'review.name'] as const).map(k => new Set([
+  ...LANGUAGE_CODES.map(l => tx(l, k).toLowerCase()), ...(k === 'review.number' ? ['number', 'no', 'no.'] : []),
+]));
+
 /** rows[0]은 머리글. 열은 순서가 아니라 머리글(학년, 반, 번호, 이름)로 찾는다. 빈 줄은 건너뛴다. */
 export function parseRosterRows(rows: unknown[][], where: string): Student[] {
   const head = (rows[0] ?? []).map(c => String(c ?? '').trim());
-  const cols = ['학년', '반', '번호', '이름'].map(h => head.indexOf(h)) as [number, number, number, number];
+  const cols = HEADERS.map(names => head.findIndex(h => names.has(h.toLowerCase()))) as [number, number, number, number];
   const [학년열, 반열, 번호열, 이름열] = cols;
   if (cols.includes(-1)) throw new DataError(`${where}: 첫 줄에 학년·반·번호·이름 머리글이 있어야 합니다`);
   const out: Student[] = [];

@@ -5,6 +5,7 @@ import type { Ctx } from '../app.js';
 import { api, imageUrl, thumbUrl } from '../lib/api.js';
 import { clear, el, put } from '../lib/el.js';
 import { t } from '../lib/i18n.js';
+import { noteText } from '../../shared/messages.js';
 import { toItems } from '../lib/review-filter.js';
 import type { AnswerKey, MaskRect, Transcript, UploadRecord } from '../../core/types.js';
 import { canvasToJpeg, DPI_SCALE, openSheetSource, pdfPageJpeg, type Rotation, type SheetSource } from '../pdf-pages.js';
@@ -40,7 +41,7 @@ function transcriptTable(key: AnswerKey, tr: Transcript): HTMLElement {
   box.append(el('table', {}, el('tr', {}, el('th', {}, t('run.try.col.unit')), el('th', {}, t('run.try.col.answer')), el('th', {}, t('run.try.col.student')), el('th', {}, t('run.try.col.verdict'))),
     ...key.정량.map(u => { const v = tr.정량[u.id]; const p = v?.판정 ?? '빈칸'; return el('tr', {}, el('td', {}, u.id), el('td', {}, u.정답), el('td', {}, v?.답 ?? ''), el('td', { class: `v-${p}` }, t(`verdict.${p}`))); }),
     ...key.정성.map(u => { const v = tr.정성[u.id]; return el('tr', {}, el('td', {}, u.id), el('td', {}, u.설명), el('td', {}, v?.답 ?? ''), el('td', {}, v?.응답 ? t('run.try.responded') : t('run.try.noResponse'))); })));
-  if (tr.비고.length) box.append(el('div', { class: 'band warn' }, t('run.try.remarks', { notes: tr.비고.join(' / ') })));
+  if (tr.비고.length) box.append(el('div', { class: 'band warn' }, t('run.try.remarks', { notes: tr.비고.map(x => noteText(x)).join(' / ') })));
   return box;
 }
 
@@ -652,7 +653,7 @@ export function mount(root: HTMLElement, ctx: Ctx): void {
       else showInfo(r.바뀐장.length ? t('run.matchDone', { n: r.바뀐장.length }) : t('run.matchNone'));
       clear(resultBox);
       if (r.바뀐장.length) resultBox.append(el('div', { class: 'card' }, el('h3', {}, t('run.matchRoster')),
-        el('table', {}, ...r.바뀐장.map(b => el('tr', {}, el('td', {}, tag(b.page)), el('td', {}, b.변경.join('; '))))),
+        el('table', {}, ...r.바뀐장.map(b => el('tr', {}, el('td', {}, tag(b.page)), el('td', {}, b.변경.map(x => noteText(x)).join('; '))))),
         el('div', { class: 'row' }, el('button', { class: 'primary', onclick: () => ctx.goTo('review') }, t('run.goReview')))));
       await refresh();
     } catch (e) { showError((e as Error).message); }

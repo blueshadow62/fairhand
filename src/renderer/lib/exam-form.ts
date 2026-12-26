@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { parseExamDoc, type ExamDifficulty, type ExamDoc, type ExamItem, type KDotLevel, type Stimulus } from '../../core/exam.js';
 
 export type ExamStep = 0 | 1 | 2 | 3;
@@ -21,8 +22,8 @@ export const EXAM_DRAFT_KEY = 'geulnun.examWizard.draft.v1';
 
 export function defaultExamSemester(d = new Date()): string {
   const m = d.getMonth() + 1;
-  if (m >= 3 && m <= 8) return `${d.getFullYear()} 1학기`;
-  return `${m <= 2 ? d.getFullYear() - 1 : d.getFullYear()} 2학기`;
+  if (m >= 3 && m <= 8) return t('sem.1', { year: d.getFullYear() });
+  return t('sem.2', { year: m <= 2 ? d.getFullYear() - 1 : d.getFullYear() });
 }
 
 export function newExamDraft(d = new Date()): ExamWizardDraft {
@@ -118,12 +119,12 @@ export function buildRubricCondition(d: ExamWizardDraft): string {
 
 /** 0단계 입력 검증: 통과하면 null, 아니면 안내 메시지 */
 export function validateDesignStep(d: ExamWizardDraft): string | null {
-  if (!d.doc.제목.trim()) return '시험 제목을 입력하세요.';
-  if (!d.doc.학기.trim()) return '학기를 입력하세요.';
-  if (!Number.isInteger(d.doc.대상.학년) || d.doc.대상.학년 < 1) return '학년은 1 이상의 정수여야 합니다.';
-  if (!d.doc.대상.반.length) return '대상 반을 하나 이상 입력하세요.';
-  if (!Number.isFinite(d.targetPoints) || d.targetPoints <= 0) return '목표 만점은 0보다 커야 합니다.';
-  if (!Number.isInteger(d.targetCount) || d.targetCount < 1) return '목표 문항 수는 1 이상이어야 합니다.';
+  if (!d.doc.제목.trim()) return t('val.title');
+  if (!d.doc.학기.trim()) return t('val.semester');
+  if (!Number.isInteger(d.doc.대상.학년) || d.doc.대상.학년 < 1) return t('val.grade');
+  if (!d.doc.대상.반.length) return t('val.class');
+  if (!Number.isFinite(d.targetPoints) || d.targetPoints <= 0) return t('val.points');
+  if (!Number.isInteger(d.targetCount) || d.targetCount < 1) return t('val.count');
   return null;
 }
 

@@ -3,6 +3,9 @@ import type { ExamDoc, ExamItem } from './exam.js';
 import { itemPoints } from './exam-check.js';
 import { essayQuestions, unitPoints } from './key.js';
 import { DataError, type AnswerKey } from './types.js';
+import { LANGUAGE_CODES, language, type Language } from '../shared/i18n.js';
+import { FONT_CSS, studentText } from '../shared/student-text.js';
+import { tx } from '../shared/text.js';
 export { isGoogleFormPublicUrl } from '../shared/online-url.js';
 
 export const ONLINE_EXAM_BASE_URL = 'https://blueshadow62.github.io/fairhand/exam/';
@@ -21,6 +24,8 @@ export interface OnlineFormConfig {
 /** 학생 브라우저에 전달하는 시험 데이터. 정답·허용·핵심어·예시답안·출제의도는 절대 포함하지 않는다 */
 export interface StudentExamPayload {
   v: 1;
+  /** 응시 화면 언어. 없으면 한국어(예전 링크) */
+  lang?: Language;
   code: string;
   title: string;
   subject?: string;
@@ -130,6 +135,12 @@ function itemLines(q: ExamItem): number {
   return 4;
 }
 
+const langPart = (): { lang?: Language } => (language() === 'ko' ? {} : { lang: language() });
+
+/** 온라인 응시 페이지(docs/exam)가 읽는 언어 파일의 내용 */
+export const examI18nJs = (): string =>
+  `// npm run build 뒤 node dist/scripts/exam-i18n.js로 만든다. 손으로 고치지 않는다\nwindow.GEULNUN_TEXT = ${JSON.stringify(Object.fromEntries(LANGUAGE_CODES.map(l => [l, studentText(l)])), null, 1)};\nwindow.GEULNUN_FONT_CSS = ${JSON.stringify(FONT_CSS)};\n`;
+
 /** 출제 원안(ExamDoc)에서 정답·채점기준을 제외한 학생 응시용 페이로드를 만든다 */
 export function buildStudentExamPayload(
   doc: ExamDoc,
@@ -138,6 +149,7 @@ export function buildStudentExamPayload(
   const items = opts.variant ? (doc.변형버전?.find(v => v.이름 === opts.variant)?.문항 ?? doc.문항) : doc.문항;
   return {
     v: 1,
+    ...langPart(),
     code: (opts.code?.trim() || makeExamCode(`${doc.학기}|${doc.제목}|${opts.variant ?? ''}`)).toUpperCase(),
     title: opts.variant ? `${doc.제목} (${opts.variant})` : doc.제목,
     ...(doc.교과단원 ? { subject: doc.교과단원 } : {}),
@@ -183,10 +195,10 @@ export function buildPayloadFromKey(
     const type = isEssay ? '논술형' : isQual ? '응답형' : (g.qty[0]?.유형 ?? (g.qty.length > 1 ? '빈칸형' : '단답형'));
     const points = [...g.qty, ...g.qual].reduce((s, u) => s + unitPoints(u), 0);
     const prompt = isEssay
-      ? `${n}번 논술형 문항에 답안을 작성하세요.`
-      : (g.qty.length === 1 ? g.qty[0]!.설명 : g.qual.length === 1 ? g.qual[0]!.설명 : `${n}번 문항에 답하세요.`);
+      ? tx(language(), 'stu.promptEssay', { n })
+      : (g.qty.length === 1 ? g.qty[0]!.설명 : g.qual.length === 1 ? g.qual[0]!.설명 : tx(language(), 'stu.promptAnswer', { n }));
     return {
-      n, prompt: prompt || `${n}번 문항`, type, points,
+      n, prompt: prompt || tx(language(), 'stu.promptItem', { n }), type, points,
       lines: type === '논술형' ? 8 : type === '문장형' ? 3 : type === '응답형' ? 4 : 1,
       ...(type === '빈칸형' && g.qty.length > 1 ? { blanks: g.qty.map(u => ({ id: u.id, desc: u.설명 })) } : {}),
       unitIds: [...g.qty.map(u => u.id), ...g.qual.map(u => u.id)],
@@ -194,6 +206,7 @@ export function buildPayloadFromKey(
   });
   return {
     v: 1,
+    ...langPart(),
     code: (opts.code?.trim() || makeExamCode(`${key.학기}|${key.세트}`)).toUpperCase(),
     title: key.글 || key.세트,
     grade: key.대상.학년,

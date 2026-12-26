@@ -1,4 +1,5 @@
 import type { Language, UpdateStatus } from '../shared/ipc.js';
+import { tx } from '../shared/text.js';
 
 export type UpdateEvent = { type: 'check' } | { type: 'none'; version: string } | { type: 'available'; version: string } | { type: 'progress'; percent: number }
   | { type: 'downloaded'; version: string } | { type: 'error'; message: string } | { type: 'off' } | { type: 'on' };
@@ -23,18 +24,11 @@ export function reduce(prev: UpdateStatus, ev: UpdateEvent): UpdateStatus {
 
 /** 로그용 한 줄. 화면은 같은 뜻의 i18n 키(settings.update.status.*)를 쓴다(렌더러는 src/main을 import하지 않는다) */
 export function statusText(s: UpdateStatus, lang: Language): string {
-  const ko = lang === 'ko';
   switch (s.kind) {
-    case 'disabled': return s.reason === 'dev' ? (ko ? '개발 실행에서는 확인하지 않습니다' : 'Not checked in a development run')
-      : s.reason === 'manual' ? (ko ? '맥 시험판은 자동 업데이트가 없습니다' : 'The Mac beta does not update automatically')
-      : (ko ? '자동 확인이 꺼져 있습니다' : 'Automatic checking is off');
-    case 'idle': return ko ? '아직 확인하지 않았습니다' : 'Not checked yet';
-    case 'checking': return ko ? '확인 중…' : 'Checking…';
-    case 'none': return ko ? `최신 버전입니다(${s.version})` : `Up to date (${s.version})`;
-    case 'available': return ko ? `새 버전(${s.version})이 있습니다` : `Version ${s.version} is available`;
-    case 'downloading': return ko ? `새 버전을 받는 중… ${s.percent}%` : `Downloading the new version… ${s.percent}%`;
-    case 'downloaded': return ko ? `새 버전(${s.version})을 받았습니다. 다시 시작하면 적용됩니다` : `Version ${s.version} is ready. Restart to apply`;
-    case 'error': return ko ? '업데이트를 확인하지 못했습니다' : 'Could not check for updates';
+    case 'disabled': return tx(lang, s.reason === 'off' ? 'settings.update.status.off' : `settings.update.${s.reason}`);
+    case 'none': case 'available': case 'downloaded': return tx(lang, `settings.update.status.${s.kind}`, { version: s.version });
+    case 'downloading': return tx(lang, 'settings.update.status.downloading', { percent: s.percent });
+    default: return tx(lang, `settings.update.status.${s.kind}`);
   }
 }
 

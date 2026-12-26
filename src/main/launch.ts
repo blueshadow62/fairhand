@@ -5,7 +5,9 @@ import path from 'node:path';
 import { CODEX_STRIPPED_ENV_VARS } from '../engine/codex.js';
 import { STRIPPED_ENV_VARS } from '../engine/env.js';
 import type { ClaudeProgram } from '../engine/status.js';
+import { language } from '../shared/i18n.js';
 import { INSTALL_COMMANDS, type InstallKind } from '../shared/ipc.js';
+import { tx } from '../shared/text.js';
 
 export const LOGIN_EXE_ENV = 'GEULNUN_LOGIN_EXE';
 export const LOGIN_ARGS_ENV = 'GEULNUN_LOGIN_ARGS';
@@ -54,7 +56,7 @@ const writeExecutable = (file: string, text: string): Promise<void> => writeFile
 
 export const INSTALL_CMD_ENV = 'GEULNUN_INSTALL_CMD';
 export const INSTALL_DONE_ENV = 'GEULNUN_INSTALL_DONE';
-export const INSTALL_DONE_MESSAGE = "설치가 끝났으면 이 창을 닫고 글눈에서 '다시 확인'을 누르세요. 오류가 났으면 글눈의 '설치 안내'를 보세요.";
+const installDone = (): string => tx(language(), 'eng.installDone', { check: tx(language(), 'settings.checkAgain'), guide: tx(language(), 'settings.installGuide') });
 // 프로필의 로그인 폴더가 들어가면 설치본이 그 폴더로 간다(Codex 설치 스크립트는 CODEX_HOME 아래에 프로그램을 둔다). 설치는 기본 위치로
 const INSTALL_STRIPPED_ENV = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', INSTALL_CMD_ENV, INSTALL_DONE_ENV];
 // 명령과 안내 글은 환경 변수로 넘긴다. 명령줄에 넣으면 cmd의 start가 따옴표·한글을 다시 해석한다
@@ -73,12 +75,12 @@ export function installCommandLine(env: NodeJS.ProcessEnv): string {
 export function installChildEnv(kind: InstallKind, base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env = { ...base };
   for (const k of INSTALL_STRIPPED_ENV) delete env[k];
-  return { ...env, [INSTALL_CMD_ENV]: INSTALL_COMMANDS[kind].win, [INSTALL_DONE_ENV]: INSTALL_DONE_MESSAGE };
+  return { ...env, [INSTALL_CMD_ENV]: INSTALL_COMMANDS[kind].win, [INSTALL_DONE_ENV]: installDone() };
 }
 
 export function macInstallScript(kind: InstallKind): string {
   return ['#!/bin/sh', 'rm -f "$0"', `unset ${INSTALL_STRIPPED_ENV.join(' ')}`, `echo ${shQuote(INSTALL_COMMANDS[kind].unix)}`,
-    INSTALL_COMMANDS[kind].unix, 'echo', `echo ${shQuote(INSTALL_DONE_MESSAGE)}`].join('\n') + '\n';
+    INSTALL_COMMANDS[kind].unix, 'echo', `echo ${shQuote(installDone())}`].join('\n') + '\n';
 }
 
 /** 'CLI 설치하기': 터미널 창(Windows는 PowerShell, 맥은 터미널)을 열어 공식 설치 명령을 돌린다. 창은 끝나도 남아 결과를 보게 한다 */

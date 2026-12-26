@@ -13,6 +13,9 @@ import { parseTranscript } from '../core/transcript.js';
 import { DataError, type AnswerKey, type MaskRect, type UploadRecord } from '../core/types.js';
 import { EngineError, userFacingMessage } from '../engine/provider.js';
 import { CHANNELS, type ExamStageRequest, type ExternalLink, type IpcResult, type SaveKeyResult, type SetInfo } from '../shared/ipc.js';
+import { language, locale } from '../shared/i18n.js';
+import { errorText } from '../shared/messages.js';
+import { tx } from '../shared/text.js';
 import type { EngineBridge } from './engine-bridge.js';
 import { leaveChoice, leaveDialogOptions, pickFileOptions, type PickKind } from './dialogs.js';
 import { listSets, nextPageNumber, pageFile, pagesToDelete, resolveSetDir, uniqueFolderName } from './paths.js';
@@ -34,21 +37,22 @@ import { notifyArgs } from './notify.js';
 
 /** 지문은 1단계 전사의 요청마다 지시문에 들어간다. 단편 한 편(수만 자)은 받되, 책 한 권을 붙여 장마다 보내는 일은 막는다 */
 const MAX_SOURCE_CHARS = 100_000;
-const LINKS: Record<ExternalLink, string> = { install: 'https://code.claude.com/docs/ko/setup', codexInstall: 'https://developers.openai.com/codex/cli', geminiKey: 'https://aistudio.google.com/apikey', openaiKey: 'https://platform.openai.com/api-keys', privacy: 'https://github.com/blueshadow62/fairhand/blob/main/PRIVACY.md', guide: 'https://github.com/blueshadow62/fairhand#readme', releases: 'https://github.com/blueshadow62/fairhand/releases/latest', onlineFormTemplate: ONLINE_FORM_TEMPLATE_URL };
+const LINKS: Record<ExternalLink, string> = { install: 'https://code.claude.com/docs/en/setup', codexInstall: 'https://developers.openai.com/codex/cli', geminiKey: 'https://aistudio.google.com/apikey', openaiKey: 'https://platform.openai.com/api-keys', privacy: 'https://github.com/blueshadow62/fairhand/blob/main/PRIVACY.md', guide: 'https://github.com/blueshadow62/fairhand#readme', releases: 'https://github.com/blueshadow62/fairhand/releases/latest', onlineFormTemplate: ONLINE_FORM_TEMPLATE_URL };
 
 export interface IpcDeps { bridge: EngineBridge; settings: SettingsStore; secrets: SecretStore; version: string; window: () => BrowserWindow | null; updater: Updater; sampleDir: string; printDocs: PrintDocs; localExam: LocalExamServer }
 
 async function wrap<T>(fn: () => Promise<T>): Promise<IpcResult<T>> {
   try { return { ok: true, value: await fn() }; }
   catch (e) {
-    if (e instanceof DataError) return { ok: false, error: e.message };
+    if (e instanceof DataError) return { ok: false, error: errorText(e) };
     if (e instanceof EngineError) return { ok: false, error: userFacingMessage(e) };
     console.error('[ipc]', e); // 비밀은 여기까지 오지 않는다(키는 메시지에 넣지 않음)
-    return { ok: false, error: `예상하지 못한 오류: ${(e as Error)?.message ?? String(e)}` };
+    return { ok: false, error: tx(language(), 'err.unexpected', { detail: (e as Error)?.message ?? String(e) }) };
   }
 }
 
 export function registerIpc(d: IpcDeps): void {
+  const said = async (r: Promise<{ ok: boolean; message?: string }>) => { const v = await r; return v.message ? { ...v, message: errorText(v.message) } : v; };
   const semester = async () => { const s = await d.settings.load(); if (!s.학기폴더) throw new DataError('설정에서 학기 폴더를 먼저 고르세요'); return s.학기폴더; };
   const setDir = async (폴더: unknown) => { if (typeof 폴더 !== 'string') throw new DataError('세트 폴더 이름이 글자가 아닙니다'); return resolveSetDir(await semester(), 폴더); };
   const roster = async () => { const s = await d.settings.load(); return s.명단 ? (await import('../core/roster.js')).readRoster(s.명단) : null; };
@@ -75,7 +79,7 @@ export function registerIpc(d: IpcDeps): void {
     const r = await dialog.showOpenDialog(d.window()!, pickFileOptions(kind, process.platform)); return r.canceled ? null : r.filePaths[0] ?? null;
   });
   h(CHANNELS.askLeave, async () => { const s = await d.settings.load(); const r = await dialog.showMessageBox(d.window()!, leaveDialogOptions(s.언어)); return leaveChoice(r.response); });
-  h(CHANNELS.openExternal, async (link: ExternalLink) => { const url = Object.hasOwn(LINKS, link) ? LINKS[link] : undefined; if (!url) throw new DataError('허용되지 않은 주소'); await shell.openExternal(url); });
+  h(CHANNELS.openExternal, async (link: ExternalLink) => { const url = Object.hasOwn(LINKS, link) ? LINKS[link].replace('/en/setup', language() === 'ko' ? '/ko/setup' : '/en/setup') : undefined; if (!url) throw new DataError('허용되지 않은 주소'); await shell.openExternal(url); });
   h(CHANNELS.revealPath, async (p: string) => { if (typeof p === 'string' && exportedPaths.has(path.resolve(p))) { shell.showItemInFolder(p); return; } const sem = await semester(); const rel = path.relative(sem, p); if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) throw new DataError('학기 폴더 밖은 열지 않습니다'); shell.showItemInFolder(p); });
   // 오래 걸리는 전사 중 다른 창을 보고 있으면 끝난 줄 모른다. 창에 초점이 있으면 띄우지 않고, 알림을 누르면 창을 앞으로 가져온다
   let lastNote: Notification | null = null; // 붙잡아 두지 않으면 알림을 누르기 전에 사라져 click이 오지 않는다
@@ -93,10 +97,10 @@ export function registerIpc(d: IpcDeps): void {
   h(CHANNELS.secretView, (id: string) => d.secrets.view(id));
   h(CHANNELS.secretSet, (id: string, key: string) => d.secrets.set(id, key));
   h(CHANNELS.secretClear, (id: string) => d.secrets.clear(id));
-  h(CHANNELS.secretTest, (id: string) => d.bridge.testApiKey(id));
+  h(CHANNELS.secretTest, (id: string) => said(d.bridge.testApiKey(id)));
   h(CHANNELS.cliStatus, (id: string) => d.bridge.cliStatus(id));
-  h(CHANNELS.cliLogin, (id: string) => d.bridge.openLogin(id));
-  h(CHANNELS.cliInstall, (id: string) => d.bridge.openInstall(id));
+  h(CHANNELS.cliLogin, (id: string) => said(d.bridge.openLogin(id)));
+  h(CHANNELS.cliInstall, (id: string) => said(d.bridge.openInstall(id)));
 
   h(CHANNELS.listSets, async () => listSets(await semester()));
   h(CHANNELS.deleteSet, async (폴더: string) => {
@@ -139,11 +143,11 @@ export function registerIpc(d: IpcDeps): void {
     return d.bridge.findAnswerRegionsMulti(await setDir(폴더), 단위, e => d.window()?.webContents.send(CHANNELS.progress, e));
   });
   h(CHANNELS.matchRoster, async (폴더: string) => d.bridge.matchRosterAll(await setDir(폴더)));
-  h(CHANNELS.importKey, async () => { const r = await dialog.showOpenDialog(d.window()!, { properties: ['openFile'], filters: [{ name: '정답표', extensions: ['json'] }] }); if (r.canceled || !r.filePaths[0]) return null; return parseKey(await readFile(r.filePaths[0], 'utf-8'), path.basename(r.filePaths[0])); });
-  h(CHANNELS.exportKey, async (폴더: string) => { const dir = await setDir(폴더); const { key } = await loadSet(dir); const r = await dialog.showSaveDialog(d.window()!, { defaultPath: keyExportName(key), filters: [{ name: '정답표', extensions: ['json'] }] }); if (r.canceled || !r.filePath) return null; await writeFile(r.filePath, JSON.stringify(key, null, 1), 'utf-8'); return r.filePath; });
+  h(CHANNELS.importKey, async () => { const r = await dialog.showOpenDialog(d.window()!, { properties: ['openFile'], filters: [{ name: tx(language(), 'dlg.key'), extensions: ['json'] }] }); if (r.canceled || !r.filePaths[0]) return null; return parseKey(await readFile(r.filePaths[0], 'utf-8'), path.basename(r.filePaths[0])); });
+  h(CHANNELS.exportKey, async (폴더: string) => { const dir = await setDir(폴더); const { key } = await loadSet(dir); const r = await dialog.showSaveDialog(d.window()!, { defaultPath: keyExportName(key), filters: [{ name: tx(language(), 'dlg.key'), extensions: ['json'] }] }); if (r.canceled || !r.filePath) return null; await writeFile(r.filePath, JSON.stringify(key, null, 1), 'utf-8'); return r.filePath; });
   h(CHANNELS.attachSource, async (폴더: string) => {
     const dir = await setDir(폴더);
-    const r = await dialog.showOpenDialog(d.window()!, { properties: ['openFile'], filters: [{ name: '지문', extensions: ['pdf', 'txt'] }] });
+    const r = await dialog.showOpenDialog(d.window()!, { properties: ['openFile'], filters: [{ name: tx(language(), 'dlg.passage'), extensions: ['pdf', 'txt'] }] });
     if (r.canceled || !r.filePaths[0]) return null;
     const src = r.filePaths[0], out = path.join(dir, '원본');
     await mkdir(out, { recursive: true });
@@ -166,8 +170,7 @@ export function registerIpc(d: IpcDeps): void {
     const dir = await setDir(폴더); const { key } = await loadSet(dir);
     const r = await dialog.showSaveDialog(d.window()!, { defaultPath: criteriaFileName(key, o.형식), filters: [o.형식 === 'hwpx' ? { name: 'HWPX', extensions: ['hwpx'] } : { name: 'PDF', extensions: ['pdf'] }] });
     if (r.canceled || !r.filePath) return null;
-    const lang = (await d.settings.load()).언어 === 'en' ? 'en' : 'ko';
-    await writeCriteriaFile(r.filePath, await criteriaFile(key, o, lang, new Date(), d.printDocs));
+    await writeCriteriaFile(r.filePath, await criteriaFile(key, o, language(), new Date(), d.printDocs));
     remember(exportedPaths, r.filePath);
     return r.filePath;
   });
@@ -175,7 +178,7 @@ export function registerIpc(d: IpcDeps): void {
   h(CHANNELS.saveSourceText, async (폴더: string, text: unknown) => {
     const dir = await setDir(폴더);
     if (typeof text !== 'string') throw new DataError('지문이 글자가 아닙니다');
-    if (text.length > MAX_SOURCE_CHARS) throw new DataError(`지문이 너무 깁니다(${text.length.toLocaleString()}자). ${MAX_SOURCE_CHARS.toLocaleString()}자까지 저장합니다`);
+    if (text.length > MAX_SOURCE_CHARS) throw new DataError(`지문이 너무 깁니다(${text.length.toLocaleString(locale())}자). ${MAX_SOURCE_CHARS.toLocaleString(locale())}자까지 저장합니다`);
     await mkdir(path.join(dir, '원본'), { recursive: true });
     await writeFile(path.join(dir, SOURCE_TEXT_FILE), text, 'utf-8');
   });
@@ -212,8 +215,7 @@ export function registerIpc(d: IpcDeps): void {
       filters: [o.형식 === 'hwpx' ? { name: 'HWPX', extensions: ['hwpx'] } : { name: 'PDF', extensions: ['pdf'] }],
     });
     if (r.canceled || !r.filePath) return null;
-    const lang = (await d.settings.load()).언어 === 'en' ? 'en' : 'ko';
-    await writeCriteriaFile(r.filePath, await examExportFile(doc, o, lang, new Date(), d.printDocs));
+    await writeCriteriaFile(r.filePath, await examExportFile(doc, o, language(), new Date(), d.printDocs));
     remember(exportedPaths, r.filePath);
     return r.filePath;
   });
@@ -302,7 +304,7 @@ export function registerIpc(d: IpcDeps): void {
     const { 전사있었음 } = await removePage(dir, page);
     if (!전사있었음 || !(await loadSet(dir)).transcripts.length) return {};
     try { return await rebuildResult(dir, await roster(), { version: d.version }); }
-    catch (e) { return { 엑셀오류: e instanceof Error ? e.message : String(e) }; }
+    catch (e) { return { 엑셀오류: errorText(e) }; }
   });
   h(CHANNELS.deletePages, async (폴더: string, pages: unknown) => {
     const dir = await setDir(폴더);
@@ -315,7 +317,7 @@ export function registerIpc(d: IpcDeps): void {
     const 삭제 = list.length;
     if (!전사있었음 || !(await loadSet(dir)).transcripts.length) return { 삭제 };
     try { return { 삭제, ...(await rebuildResult(dir, await roster(), { version: d.version })) }; } // 엑셀은 다 지운 뒤 한 번만
-    catch (e) { return { 삭제, 엑셀오류: e instanceof Error ? e.message : String(e) }; }
+    catch (e) { return { 삭제, 엑셀오류: errorText(e) }; }
   });
   h(CHANNELS.recordUpload, async (폴더: string, r: Omit<UploadRecord, '일시'>) => appendUpload(await setDir(폴더),
     { 이름: String(r.이름), 크기: Number(r.크기), 지문: String(r.지문), 장수: Number(r.장수), 시작: Number(r.시작), 끝: Number(r.끝), 일시: new Date().toISOString() }));

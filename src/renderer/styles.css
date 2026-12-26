@@ -65,7 +65,13 @@
 /* ── 바탕 ── */
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
+/* 한자는 나라마다 자형이 달라 그 나라 글꼴을 앞에 둔다. 베트남어는 겹친 성조 기호가 온전한 글꼴을 앞에 둔다 */
+:root:lang(ja) { --font: "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", Meiryo, Pretendard, "Malgun Gothic", sans-serif; }
+:root:lang(zh-CN) { --font: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Noto Sans CJK SC", Pretendard, "Malgun Gothic", sans-serif; }
+:root:lang(zh-TW) { --font: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", Pretendard, "Malgun Gothic", sans-serif; }
+:root:lang(vi) { --font: "Segoe UI", "Helvetica Neue", "Noto Sans", Pretendard, "Malgun Gothic", sans-serif; }
 body { font-family: var(--font); font-size: var(--fs); line-height: 1.5; color: var(--text); background: var(--bg); word-break: keep-all; }
+:root:lang(ja) body, :root:lang(zh) body, :root:lang(ja) .tip, :root:lang(zh) .tip { word-break: normal; } /* 띄어 쓰지 않는 글은 글자 사이에서 줄을 바꾼다 */
 button, input, select, textarea { font: inherit; color: inherit; }
 .hidden { display: none !important; }
 /* 화면에는 보이지 않고 화면 읽기 프로그램만 읽는 글(예: 칩을 옮긴 자리 알림) */

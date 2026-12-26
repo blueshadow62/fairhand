@@ -15,6 +15,7 @@ import { startUpdater } from './update.js';
 import { SAMPLE_DIR } from './sample.js';
 import { appUserModelId } from './notify.js';
 import { CHANNELS } from '../shared/ipc.js';
+import { setLanguage } from '../shared/i18n.js';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url)); // dist/src/main → 저장소 루트
 if (process.env.GEULNUN_USER_DATA) app.setPath('userData', path.resolve(process.env.GEULNUN_USER_DATA)); // 개발용: 설정을 local/에
@@ -34,10 +35,11 @@ app.whenReady().then(async () => {
   const userData = app.getPath('userData');
   const log = installLog(path.join(userData, 'logs')); // console.error·warn이 userData/logs/YYYY-MM-DD.log에도 남는다
   log.write('info', `시작 ${app.getVersion()}${app.isPackaged ? '' : ' (개발 실행)'}`);
-  const settings = new SettingsStore(path.join(userData, 'settings.json'));
+  const settings = new SettingsStore(path.join(userData, 'settings.json'), app.getPreferredSystemLanguages()[0] ?? app.getLocale());
   const secrets = new SecretStore(path.join(userData, 'secrets.json'), safeStorage);
   const bridge = new EngineBridge({ settings, secrets, version: app.getVersion(), maskJpeg: maskJpegNative });
   let settingsCache = await settings.load();
+  setLanguage(settingsCache.언어); // 안내 창·오류 글이 이 언어로 나온다
   const origSave = settings.save.bind(settings);
   // 받아 두기는 자동 확인이 켜져 있을 때만(꺼 두고 '지금 확인'을 눌렀는데 받아 버리지 않게)
   const autoInstall = () => settingsCache.자동업데이트 && settingsCache.자동설치;
@@ -45,6 +47,7 @@ app.whenReady().then(async () => {
     onStatus: s => win?.webContents.send(CHANNELS.updateStatus, s) });
   settings.save = async (patch) => { // 그림 프로토콜이 학기 폴더를, 업데이트가 켜짐 여부를 동기로 알아야 해서
     settingsCache = await origSave(patch);
+    setLanguage(settingsCache.언어);
     if ('자동업데이트' in patch) updater.setEnabled(settingsCache.자동업데이트);
     if ('자동업데이트' in patch || '자동설치' in patch) updater.setAutoInstall(autoInstall());
     return settingsCache;
