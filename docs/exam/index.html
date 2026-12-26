@@ -133,6 +133,8 @@
     const text = await new Response(stream).text();
     const p = JSON.parse(text);
     if (!p || p.v !== 1 || !Array.isArray(p.items)) throw new Error(t('stu.badData'));
+    // 링크는 누구나 만들 수 있다. javascript: 주소나 다른 서버로 답안이 나가지 않게 구글 설문지만 받는다
+    if (p.form && !/^https:\/\/docs\.google\.com\/forms\/d\/e\/[a-zA-Z0-9_-]+\/formResponse$/.test(p.form.action)) throw new Error(t('stu.badData'));
     return p;
   }
 
@@ -170,8 +172,9 @@
     $('title').textContent = p.title + (p.subject ? ` (${p.subject})` : '');
     $('codeTag').textContent = t('stu.examCode', { code: p.code });
     $('inGrade').value = String(p.grade || 1);
-    const clsSel = $('inClass');
-    clsSel.innerHTML = '<option value="">' + t('stu.choose') + '</option>' + (p.classes || [1]).map(c => `<option value="${c}">${t('review.classN', { n: c })}</option>`).join('');
+    const option = (value, text) => Object.assign(document.createElement('option'), { value, textContent: text });
+    const classes = (Array.isArray(p.classes) ? p.classes : [1]).filter(c => Number.isSafeInteger(c) && c > 0);
+    $('inClass').replaceChildren(option('', t('stu.choose')), ...classes.map(c => option(String(c), t('review.classN', { n: c }))));
     $('inName').placeholder = p.nameRequired ? t('stu.nameRequired') : t('stu.nameOptional');
     loadDraft();
 

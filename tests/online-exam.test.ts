@@ -371,3 +371,70 @@ test('렌더러 런타임 모듈 그래프에는 node:* 내장 모듈이나 외�
   for (const f of files) await trace(f, [relative(distSrc, f)]);
   assert.deepEqual(bad, []);
 });
+
+/** docs/exam 페이지의 스크립트를 최소 가짜 DOM에서 실행한다. html에는 innerHTML로 들어간 글이 모인다 */
+async function openExamPage(payload: unknown) {
+  const html: string[] = [];
+  class El {
+    textContent = ''; value = ''; className = ''; action = ''; submitted = false;
+    children: El[] = []; dataset = {}; style = { setProperty() {} };
+    classList = { add() {}, remove() {}, toggle() {} };
+    onclick?: () => void;
+    set innerHTML(v: string) { if (v) html.push(v); this.children = []; }
+    append(...c: El[]) { this.children.push(...c); }
+    replaceChildren(...c: El[]) { this.children = c; }
+    setAttribute() {} addEventListener() {} scrollIntoView() {}
+    submit() { this.submitted = true; }
+  }
+  const els = new Map<string, El>();
+  const $ = (id: string): El => { if (!els.has(id)) els.set(id, new El()); return els.get(id)!; };
+  const document = { getElementById: $, createElement: () => new El(), querySelectorAll: () => [], addEventListener() {}, documentElement: new El(), head: new El(), title: '' };
+  const window = {};
+  new Function('window', await readFile('docs/exam/i18n.js', 'utf8'))(window);
+  const script = /<script>([\s\S]*)<\/script>/.exec(await readFile('docs/exam/index.html', 'utf8'))![1]!;
+  const alerts: string[] = [];
+  new Function('window', 'document', 'location', 'navigator', 'localStorage', 'confirm', 'alert', 'setTimeout', script)(
+    window, document, { hash: '#' + encodeExamHash(payload as never) }, { language: 'ko' },
+    { getItem: () => null, setItem() {} }, () => true, (m: string) => alerts.push(m), () => 0);
+  for (let i = 0; i < 200 && !$('notice').textContent && !$('title').textContent; i++) await new Promise(r => setTimeout(r, 10));
+  return { $, html, alerts };
+}
+
+test('온라인 응시 페이지: 조작된 링크의 값은 HTML로 해석되지 않고 반은 양의 정수만 고를 수 있다', async () => {
+  const evil = '<img src=x onerror=alert(1)>';
+  const { $, html } = await openExamPage({
+    v: 1, code: evil, title: evil, subject: evil, grade: evil,
+    classes: [evil, '"><script>alert(1)</script>', 1, '2', 0, -1, 1.5, null, [4], 3],
+    stimuli: [{ n: evil, title: evil, type: evil, content: evil, source: evil }],
+    items: [
+      { n: evil, prompt: evil, conditions: [evil], type: evil, points: evil, lines: evil, unitIds: [evil] },
+      { n: 2, prompt: evil, type: '빈칸형', points: 1, lines: 1, blanks: [{ id: evil, desc: evil }, { id: 'b', desc: evil }], unitIds: [] },
+      { n: 3, prompt: evil, type: '논술형', points: 1, lines: 8, unitIds: [] },
+    ],
+  });
+  assert.equal($('title').textContent, `${evil} (${evil})`);
+  assert.equal($('itemCol').children.length, 3);
+  assert.deepEqual(html, []);
+  assert.deepEqual($('inClass').children.map(o => o.value), ['', '1', '3']);
+
+  // 배열이 아닌 반도 막는다
+  const str = await openExamPage({ v: 1, code: 'C', title: 'T', grade: 1, classes: evil, stimuli: [], items: [] });
+  assert.deepEqual(str.html, []);
+  assert.deepEqual(str.$('inClass').children.map(o => o.value), ['', '1']);
+});
+
+test('온라인 응시 페이지: 제출 주소는 구글 설문지만 받는다(javascript: 주소와 다른 서버 차단)', async () => {
+  const payload = buildStudentExamPayload(sampleDoc(), { form: sampleForm });
+  for (const action of ['javascript:alert(1)', 'https://evil.example/forms/d/e/x/formResponse', 'https://docs.google.com.evil.example/forms/d/e/x/formResponse', `${sampleForm.actionUrl}\n`, null]) {
+    const { $ } = await openExamPage({ ...payload, form: { ...payload.form, action } });
+    assert.match($('notice').textContent, /./, String(action));
+    assert.equal($('title').textContent, '', String(action)); // 시험 화면을 그리지 않는다
+  }
+  const { $, alerts } = await openExamPage(payload);
+  assert.deepEqual($('inClass').children.map(o => o.value), ['', '1', '2']);
+  $('inClass').value = '1'; $('inNum').value = '5';
+  $('submitBtn').onclick!();
+  assert.deepEqual(alerts, []);
+  assert.equal($('gfForm').action, sampleForm.actionUrl);
+  assert.ok($('gfForm').submitted);
+});
