@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import Anthropic from '@anthropic-ai/sdk';
 import { parseKey } from '../src/core/key.js';
 import { ApiProvider, MAX_TOKENS, REQUEST_TIMEOUT_MS, buildRequest, classifyApiError } from '../src/engine/api.js';
-import { EngineError, transcribeRequest } from '../src/engine/provider.js';
+import { EngineError, transcribeRequest, withRetry } from '../src/engine/provider.js';
 import { loadRules } from '../src/engine/rules.js';
 
 const key = parseKey(readFileSync(new URL('../../tests/fixtures/세트샘플/정답표.json', import.meta.url), 'utf-8'));
@@ -52,6 +55,24 @@ test('ApiProvider: 길이 한도에 걸려 잘린 답은 다시 묻지 않는 �
   const ok = { models: { list: async () => ({ data: [] }) }, beta: { messages: { create: async (_p: any, o: any) => { opts.push(o); return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(out) }], usage: {} }; } } } };
   await new ApiProvider({ client: ok }).transcribe(input, new AbortController().signal);
   assert.equal(opts[0].timeout, REQUEST_TIMEOUT_MS);
+});
+
+test('ApiProvider: 응답 도중 연결이 끊기면 withRetry 횟수만큼만 보낸다(SDK가 따로 다시 보내지 않는다)', async () => {
+  let posts = 0;
+  const server = http.createServer((q, s) => {
+    q.resume();
+    if (q.method === 'GET') { s.writeHead(200, { 'content-type': 'application/json' }); s.end('{"data":[]}'); return; } // 모델 목록 조회
+    posts++;
+    s.writeHead(200, { 'content-type': 'application/json', 'content-length': 100 });
+    s.write('{', () => s.destroy());
+  });
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
+  try {
+    const p = new ApiProvider({ client: new Anthropic({ apiKey: 'fake', baseURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }) });
+    const { signal } = new AbortController();
+    await assert.rejects(withRetry(() => p.transcribe(input, signal), signal, [1, 1, 1]), (e: unknown) => e instanceof EngineError && e.kind === 'network');
+    assert.equal(posts, 4);
+  } finally { server.closeAllConnections(); server.close(); }
 });
 
 test('classifyApiError: 상태 코드별 종류', () => {
