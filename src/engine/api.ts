@@ -8,7 +8,7 @@ export { MODEL };
 type CreateParams = Anthropic.Beta.Messages.MessageCreateParamsNonStreaming;
 export interface ApiClientLike {
   models: { list(params: Anthropic.Models.ModelListParams, options?: { signal?: AbortSignal; timeout?: number; maxRetries?: number }): PromiseLike<{ data: Pick<Anthropic.Models.ModelInfo, 'id' | 'line' | 'lifecycle' | 'created_at'>[] }> };
-  beta: { messages: { create(params: CreateParams, options?: { signal?: AbortSignal; timeout?: number }): Promise<any> } };
+  beta: { messages: { create(params: CreateParams, options?: { signal?: AbortSignal; timeout?: number; maxRetries?: number }): Promise<any> } };
 }
 
 /** 이 키로 쓸 수 있는 active 모델 중 계열(line)이 같은 가장 최근 모델 */
@@ -47,7 +47,9 @@ export function classifyApiError(e: unknown): EngineError {
   const m = err?.message ?? String(e);
   if (err?.status === 401 || err?.status === 403) return new EngineError('signed-out', `API 키가 틀리거나 권한이 없음: ${m}`);
   if (err?.status === 429) return new EngineError('rate-limit', m);
-  if (err?.status === 529 || err?.status === 503 || err?.status === 500) return new EngineError('overloaded', m);
+  // SDK가 다시 보내던 오류(408·409·5xx)는 모두 재시도되는 종류로 둔다. SDK 재요청을 껐으므로 other로 두면 잠깐의 장애에도 바로 실패한다
+  if (err?.status === 408 || err?.status === 504) return new EngineError('timeout', m);
+  if (err?.status === 409 || (err?.status ?? 0) >= 500) return new EngineError('overloaded', m);
   if (err?.name === 'APIConnectionTimeoutError' || /timed out|timeout/i.test(m)) return new EngineError('timeout', m);
   if (err?.name === 'APIConnectionError' || /connection error|fetch failed|ENOTFOUND|ECONNRESET/i.test(m)) return new EngineError('network', m);
   return new EngineError('other', m);
@@ -75,7 +77,8 @@ export class ApiProvider implements TranscribeProvider {
     const model = await (this.resolved ??= latestClaude(this.client, this.apiKey ?? '', this.model, signal));
     if (signal.aborted) throw new EngineError('cancelled', '중단됨');
     let res: any;
-    try { res = await this.client.beta.messages.create(buildRequest(req, model), { signal, timeout: REQUEST_TIMEOUT_MS }); }
+    // 재시도는 부르는 쪽의 withRetry가 맡는다. SDK도 다시 보내면 횟수가 곱해져(4×3) 이미 처리된 요청의 요금이 겹칠 수 있다
+    try { res = await this.client.beta.messages.create(buildRequest(req, model), { signal, timeout: REQUEST_TIMEOUT_MS, maxRetries: 0 }); }
     catch (e) { if (signal.aborted) throw new EngineError('cancelled', '중단됨'); throw classifyApiError(e); }
     if (res?.stop_reason === 'refusal') throw new EngineError('refusal', '모델이 거절함');
     // 한도에 걸려 잘린 답은 다시 물어도 또 잘리기 쉬워 요금만 두 번 든다. 다시 묻지 않는 오류로 알린다(invalid-output이면 한 번 더 묻는다)
