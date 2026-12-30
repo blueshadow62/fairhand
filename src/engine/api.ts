@@ -47,7 +47,9 @@ export function classifyApiError(e: unknown): EngineError {
   const m = err?.message ?? String(e);
   if (err?.status === 401 || err?.status === 403) return new EngineError('signed-out', `API 키가 틀리거나 권한이 없음: ${m}`);
   if (err?.status === 429) return new EngineError('rate-limit', m);
-  if (err?.status === 529 || err?.status === 503 || err?.status === 500) return new EngineError('overloaded', m);
+  // SDK가 다시 보내던 오류(408·409·5xx)는 모두 재시도되는 종류로 둔다. SDK 재요청을 껐으므로 other로 두면 잠깐의 장애에도 바로 실패한다
+  if (err?.status === 408 || err?.status === 504) return new EngineError('timeout', m);
+  if (err?.status === 409 || (err?.status ?? 0) >= 500) return new EngineError('overloaded', m);
   if (err?.name === 'APIConnectionTimeoutError' || /timed out|timeout/i.test(m)) return new EngineError('timeout', m);
   if (err?.name === 'APIConnectionError' || /connection error|fetch failed|ENOTFOUND|ECONNRESET/i.test(m)) return new EngineError('network', m);
   return new EngineError('other', m);

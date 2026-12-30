@@ -75,11 +75,24 @@ test('ApiProvider: 응답 도중 연결이 끊기면 withRetry 횟수만큼만 �
   } finally { server.closeAllConnections(); server.close(); }
 });
 
+test('ApiProvider: 잠깐의 서버 장애(502)는 withRetry가 다시 보내 성공한다', async () => {
+  let n = 0;
+  const client = { models: { list: async () => ({ data: [] }) }, beta: { messages: { create: async () => {
+    if (++n === 1) throw Object.assign(new Error('502 Bad gateway'), { status: 502 });
+    return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(out) }], usage: {} };
+  } } } };
+  const p = new ApiProvider({ client }), { signal } = new AbortController();
+  assert.deepEqual((await withRetry(() => p.transcribe(input, signal), signal, [1, 1, 1])).output, out);
+  assert.equal(n, 2);
+});
+
 test('classifyApiError: 상태 코드별 종류', () => {
   const withStatus = (status: number) => Object.assign(new Error(`status ${status}`), { status });
   assert.equal(classifyApiError(withStatus(401)).kind, 'signed-out');
   assert.equal(classifyApiError(withStatus(429)).kind, 'rate-limit');
-  assert.equal(classifyApiError(withStatus(529)).kind, 'overloaded');
+  assert.equal(classifyApiError(withStatus(403)).kind, 'signed-out');
+  for (const s of [409, 500, 502, 503, 520, 529]) assert.equal(classifyApiError(withStatus(s)).kind, 'overloaded', String(s));
+  for (const s of [408, 504]) assert.equal(classifyApiError(withStatus(s)).kind, 'timeout', String(s));
   assert.equal(classifyApiError(withStatus(400)).kind, 'other');
   assert.equal(classifyApiError(Object.assign(new Error('Connection error.'), { name: 'APIConnectionError' })).kind, 'network');
   assert.equal(classifyApiError(Object.assign(new Error('Request timed out.'), { name: 'APIConnectionTimeoutError' })).kind, 'timeout');
